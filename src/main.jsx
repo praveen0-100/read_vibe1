@@ -28,6 +28,7 @@ import './styles/fit.css'; // settles conflicts between the older sheets
 import './styles/studio.css'; // moods, ambient light and the finished look
 import './styles/scenes.css'; // the Zen and Vibe backdrops
 import './styles/finish.css'; // last: Zen contrast, the level meter on phones, fit for every screen size
+import './styles/premium.css'; // very last: the premium finishing pass
 import { installUiScale } from './lib/uiScale';
 import { warmUp } from './api/client';
 

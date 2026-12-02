@@ -19,3 +19,8 @@ backend/data/
 .tmp-*
 
 .vercel
+
+# Project documentation and screenshots stay local
+proj_doc/
+screenshots/
+.verify-*.log

@@ -1,0 +1,125 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   premium.css — loaded last. One finishing pass over the whole app:
+   refined surfaces and depth, a calmer type scale, tactile buttons and inputs,
+   glass overlays, a signature accent glow, and gentle motion. Pure CSS, no markup.
+   Honours Reduce motion and the lite (low-end device) mode.
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  --ring: color-mix(in srgb, var(--accent) 55%, transparent);
+  --hairline: color-mix(in srgb, var(--text) 8%, transparent);
+  --sheen: linear-gradient(180deg, color-mix(in srgb, #fff 7%, transparent), transparent 42%);
+  --lift: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 1px 2px rgba(0, 0, 0, .28), 0 12px 32px -12px rgba(0, 0, 0, .55);
+  --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 8px 30px -8px color-mix(in srgb, var(--accent) 55%, transparent);
+  --spring: cubic-bezier(.22, 1.2, .36, 1);
+}
+[data-theme='light'] {
+  --hairline: color-mix(in srgb, var(--text) 9%, transparent);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, .9), transparent 50%);
+  --lift: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 1px 2px rgba(60, 40, 20, .08), 0 14px 34px -14px rgba(60, 40, 20, .22);
+}
+
+/* ── Type & page ── */
+html { font-feature-settings: 'cv11', 'ss01'; text-rendering: optimizeLegibility; scroll-behavior: smooth; }
+body {
+  background-image:
+    radial-gradient(1100px 520px at 78% -8%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+    radial-gradient(800px 480px at -6% 4%, color-mix(in srgb, var(--purple) 6%, transparent), transparent 70%);
+  background-attachment: fixed;
+}
+h1, h2 { text-wrap: balance; }
+p { text-wrap: pretty; }
+h1 { letter-spacing: -.035em; }
+:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ring); }
+::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+
+/* ── Sidebar ── */
+.sidebar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, var(--accent) 3%), var(--bg) 85%);
+  border-right: 1px solid var(--hairline);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+.nav-item { border-radius: 12px; transition: background var(--t), color var(--t), transform .2s var(--spring); position: relative; }
+.nav-item:hover { transform: translateX(2px); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.nav-item.active, .nav-item[aria-current='page'] {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 6%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.sidebar-search { border-radius: 13px; background: color-mix(in srgb, var(--text) 4%, transparent); box-shadow: inset 0 0 0 1px var(--hairline); transition: box-shadow var(--t), background var(--t); }
+.sidebar-search:hover { box-shadow: inset 0 0 0 1px var(--line-2); background: color-mix(in srgb, var(--text) 7%, transparent); }
+
+/* ── Surfaces: cards, panels, popovers get depth and a top sheen ── */
+.panel-card, .card, .popover, .menu {
+  background-image: var(--sheen);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--lift);
+}
+.panel-card, .card { border-radius: 18px; transition: transform .28s var(--spring), box-shadow .28s var(--ease), border-color var(--t); }
+@media (hover: hover) {
+  .panel-card:hover, .card:hover { transform: translateY(-2px); border-color: var(--line-2); box-shadow: var(--lift), 0 20px 44px -22px color-mix(in srgb, var(--accent) 35%, transparent); }
+}
+.popover, .menu {
+  border-radius: 16px; background-color: color-mix(in srgb, var(--panel) 88%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
+  animation: pr-pop .22s var(--spring);
+}
+
+/* ── Buttons ── */
+button.primary, .btn-primary, .primary-btn {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #fff 16%, var(--accent)), var(--accent) 55%, var(--accent-strong));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .28) inset, 0 6px 18px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  transition: transform .2s var(--spring), box-shadow var(--t), filter var(--t);
+}
+button.primary:hover, .btn-primary:hover, .primary-btn:hover { filter: brightness(1.07); box-shadow: 0 1px 0 rgba(255, 255, 255, .3) inset, 0 10px 26px -6px color-mix(in srgb, var(--accent) 80%, transparent); }
+button:active:not(:disabled) { transform: scale(.975); }
+button:disabled { opacity: .55; }
+.chip { transition: background var(--t), box-shadow var(--t), transform .2s var(--spring); }
+.chip:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .5); }
+.segmented { border-radius: 13px; box-shadow: inset 0 0 0 1px var(--hairline); }
+
+/* ── Forms ── */
+.input, input[type='text'], input[type='email'], input[type='password'], input[type='search'], textarea, select {
+  border-radius: 12px; transition: box-shadow var(--t), border-color var(--t), background var(--t);
+}
+.input:focus, input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); outline: 0; }
+
+/* ── Modals & toasts ── */
+.modal-backdrop {
+  background: radial-gradient(60% 60% at 50% 40%, color-mix(in srgb, var(--accent) 8%, rgba(0, 0, 0, .55)), rgba(0, 0, 0, .66));
+  -webkit-backdrop-filter: blur(8px) saturate(1.1); backdrop-filter: blur(8px) saturate(1.1); animation: pr-fade .2s var(--ease);
+}
+.modal { border-radius: 22px; border: 1px solid var(--hairline); background-image: var(--sheen); box-shadow: 0 1px 0 color-mix(in srgb, #fff 8%, transparent) inset, 0 40px 90px -20px rgba(0, 0, 0, .7); animation: pr-rise .32s var(--spring); }
+.toast { border-radius: 14px; border: 1px solid var(--hairline); box-shadow: var(--lift); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+
+/* ── Login: a quiet, glowing welcome ── */
+.auth-glow { animation: pr-breathe 9s ease-in-out infinite; }
+.auth-card, .auth-panel {
+  border-radius: 26px; border: 1px solid var(--hairline); background-image: var(--sheen);
+  box-shadow: 0 1px 0 color-mix(in srgb, #fff 8%, transparent) inset, 0 50px 100px -30px rgba(0, 0, 0, .75);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: pr-rise .5s var(--spring);
+}
+
+/* ── Floating action button ── */
+.fab { box-shadow: var(--glow); transition: transform .25s var(--spring), box-shadow var(--t); }
+.fab:hover { transform: translateY(-3px) scale(1.04); }
+
+/* ── Reading surface keeps its paper, gains a soft lift ── */
+.reading-surface { box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 30px 70px -30px rgba(0, 0, 0, .65); }
+/* a scanned book can put a whole title page in one heading: keep it readable */
+.reading-surface :is(h1, .chapter-heading, .in-chapter-heading) { font-size: clamp(1.6rem, 3.2vw, 2.6rem); line-height: 1.12; overflow-wrap: anywhere; hyphens: auto; }
+
+/* ── Scrollbars ── */
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 18%, transparent); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 60%, transparent); }
+
+/* ── Motion ── */
+.page-shell { animation: pr-rise .45s var(--ease) both; }
+@keyframes pr-rise { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes pr-pop { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes pr-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pr-breathe { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
+
+/* ── Respect the user ── */
+html[data-motion='reduced'] *, html[data-motion='reduced'] *::before, html[data-motion='reduced'] *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+html[data-perf='lite'] :is(.sidebar, .popover, .menu, .modal-backdrop, .toast, .auth-card, .auth-panel) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-perf='lite'] body { background-attachment: scroll; }
+@media (prefers-reduced-motion: reduce) { .auth-glow { animation: none; } }
