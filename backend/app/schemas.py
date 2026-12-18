@@ -205,7 +205,7 @@ class AudiobookCreate(BaseModel):
 
 
 DeckStyle = Literal["executive", "academic", "creative", "technical"]
-DeckTheme = Literal["aurora", "nebula", "solar", "frost"]
+DeckTheme = Literal["aurora", "nebula", "solar", "frost", "ocean", "forest", "sunset", "midnight", "rose", "paper", "mint", "mono", "crimson", "lavender"]
 
 
 class DeckCreate(BaseModel):

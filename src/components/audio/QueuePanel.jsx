@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, GripVertical, History, ListEnd, ListMu
 import { useApp } from '../../context/AppContext';
 import { playlistActions } from '../../lib/playlists';
 import { formatDuration } from '../../lib/format';
-import { keyOf, queueActions, slim, useQueue } from '../../lib/queue';
+import { keyOf, queueActions, queueStore, slim, useQueue } from '../../lib/queue';
 import { Menu } from '../ui';
 import AlbumArt from './AlbumArt';
 import AddBooksSheet from './AddBooksSheet';
@@ -50,6 +50,17 @@ export default function QueuePanel({ current, playing, library = [], onPlay, com
     playlistActions.create(`Queue · ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`, ids);
     notify(`Saved ${ids.length} ${ids.length === 1 ? 'album' : 'albums'} as a playlist`);
   };
+  // Deleting is instant but can be taken back from the toast.
+  const removeWithUndo = (i) => {
+    const item = queue[i];
+    queueActions.removeAt(i);
+    notify(`Removed “${item.chapter != null ? item.subtitle : item.title}” from the queue`, 'info', { action: { label: 'Undo', onClick: () => { queueActions.add(item); queueActions.move(queueStore.get().queue.length - 1, Math.min(i, queueStore.get().queue.length - 1)); } } });
+  };
+  const clearWithUndo = () => {
+    const all = queue;
+    queueActions.clear();
+    notify(`Cleared ${all.length} ${all.length === 1 ? 'item' : 'items'} from the queue`, 'info', { action: { label: 'Undo', onClick: () => queueActions.add(all) } });
+  };
   const drop = (to) => {
     if (drag != null && drag !== to) queueActions.move(drag, to);
     setDrag(null); setOver(null);
@@ -64,7 +75,7 @@ export default function QueuePanel({ current, playing, library = [], onPlay, com
         <button className={`q-toggle ${repeat !== 'off' ? 'on' : ''}`} onClick={queueActions.cycleRepeat} title="Cycle repeat mode"><RepeatIcon size={13} /> {REPEAT_LABEL[repeat]}</button>
         {queue.length > 1 && <button className="q-toggle" onClick={queueActions.shuffleUpcoming} title="Reorder the queue randomly"><Shuffle size={13} /> Mix up</button>}
         {(queue.length > 0 || current) && <button className="q-toggle" onClick={saveAsPlaylist} title="Save what is playing and what is queued as a playlist"><ListMusic size={13} /> Save as playlist</button>}
-        {queue.length > 0 && <button className="q-toggle" onClick={queueActions.clear}><ListX size={13} /> Clear</button>}
+        {queue.length > 0 && <button className="q-toggle danger" onClick={clearWithUndo} title="Remove everything from the queue"><Trash2 size={13} /> Clear queue</button>}
       </div>
 
       {current && (
@@ -120,6 +131,7 @@ export default function QueuePanel({ current, playing, library = [], onPlay, com
                       <button onClick={() => queueActions.move(i, i - 1)} disabled={i === 0} aria-label={`Move ${q.title} up`}><ArrowUp size={14} /></button>
                       <button onClick={() => queueActions.move(i, i + 1)} disabled={i === queue.length - 1} aria-label={`Move ${q.title} down`}><ArrowDown size={14} /></button>
                     </span>
+                    <button className="q-delete" onClick={() => removeWithUndo(i)} aria-label={`Remove ${q.title} from the queue`} title="Remove from queue"><Trash2 size={14} /></button>
                     <Menu label={`Options for ${q.title}`} align="right" trigger={<span className="icon-ghost sm">⋯</span>} items={[
                       { label: 'Play now', icon: Play, onClick: () => onPlay(q.id, { fromQueue: true, key: qk, chapter: q.chapter ?? null, single: q.chapter != null }) },
                       { label: 'Play next', icon: ListStart, disabled: i === 0, onClick: () => queueActions.playNext(i) },
@@ -168,6 +180,7 @@ export default function QueuePanel({ current, playing, library = [], onPlay, com
                 </button>
                 <button className="icon-ghost sm" onClick={() => queueActions.add(h, { next: true })} aria-label={`Play ${h.title} next`} title="Play next"><ListStart size={14} /></button>
                 <button className="icon-ghost sm" onClick={() => queueActions.add(h)} aria-label={`Add ${h.title} to queue`} title="Add to queue"><Plus size={14} /></button>
+                <button className="icon-ghost sm q-delete" onClick={() => queueActions.forget(h.id)} aria-label={`Remove ${h.title} from history`} title="Remove from history"><Trash2 size={14} /></button>
               </div>
             ))}
           </div>

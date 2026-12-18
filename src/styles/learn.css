@@ -1,0 +1,74 @@
+/* ─── Concept lessons (AI panel) ─── */
+.ls { display: grid; gap: 12px; }
+.ls-theme { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.ls-theme select { width: auto; min-width: 120px; padding: 4px 8px; }
+.ls-overview { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); font-size: 13.5px; line-height: 1.55; border-left: 3px solid var(--accent); }
+.ls-concepts { display: grid; gap: 12px; }
+.ls-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.ls-card img { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; background: var(--panel-2); }
+.ls-body { padding: 12px 14px 14px; display: grid; gap: 8px; }
+.ls-body p { margin: 0; font-size: 13.5px; line-height: 1.55; }
+.ls-head { display: flex; align-items: center; gap: 8px; }
+.ls-head h4 { margin: 0; font-size: 15px; flex: 1; min-width: 0; }
+.ls-num { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; }
+.ls-kind { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.ls-analogy { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #e5a23a 14%, transparent); }
+.ls-analogy svg { flex: none; margin-top: 3px; color: #e5a23a; }
+.ls-example { padding-left: 10px; border-left: 2px solid var(--line-2); color: var(--text-2); }
+.ls-take { font-weight: 600; color: var(--accent); }
+.ls-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ls-foot small { margin-right: auto; }
+
+/* the narrated "video" */
+.ls-video { display: grid; gap: 10px; }
+.ls-stage { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; isolation: isolate; box-shadow: 0 16px 40px -20px rgba(0, 0, 0, .6); }
+.ls-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: ls-kb 14s ease-out forwards; }
+.ls-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, .82), rgba(0, 0, 0, .1) 62%); }
+.ls-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px 18px; color: #fff; display: grid; gap: 4px; animation: ls-cap .5s ease both; }
+.ls-cap small { opacity: .7; font-size: 11px; letter-spacing: .08em; }
+.ls-cap strong { font-size: 16px; }
+.ls-cap p { margin: 0; font-size: 13px; line-height: 1.5; opacity: .92; max-height: 7.5em; overflow: auto; }
+.ls-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(255, 255, 255, .2); }
+.ls-bar i { display: block; height: 100%; background: var(--accent); transition: width .15s linear; }
+.ls-controls { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ls-dots { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.ls-dots button { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); transition: transform .2s, background-color .2s; }
+.ls-dots button.on { background: var(--accent); transform: scale(1.35); }
+@keyframes ls-kb { from { transform: scale(1.02); } to { transform: scale(1.14) translate(-1.5%, -1%); } }
+@keyframes ls-cap { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ls-stage img, .ls-cap { animation: none; } }
+
+/* ─── Study quizzes ─── */
+.qz { display: grid; gap: 16px; }
+.qz-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.qz-top p { margin: 0; max-width: 56ch; }
+.qz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.qz-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 10px; align-content: space-between; }
+.qz-card h3 { margin: 6px 0 0; font-size: 15px; line-height: 1.3; }
+.qz-card p { margin: 0; font-size: 12.5px; }
+.qz-tag { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
+.qz-actions { display: flex; align-items: center; gap: 8px; }
+.qz-actions .q-delete { margin-left: auto; }
+.qn-row { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: end; }
+
+.qe { display: grid; gap: 14px; max-width: 860px; }
+.qe-top { display: flex; align-items: center; gap: 8px; }
+.qe-title { font-size: 18px; font-weight: 700; }
+.qe-h { margin: 0; font-size: 20px; }
+.qe-ai { display: grid; gap: 8px; padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.qe-ai label { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.qe-ai-row { display: flex; gap: 8px; }
+.qe-ai-row .input { flex: 1; min-width: 0; }
+.qe-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.qe-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+.qe-card header { display: flex; align-items: center; gap: 6px; }
+.qe-card header select { width: auto; }
+.qe-options { display: grid; gap: 6px; }
+.qe-opt { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 10px; border: 1px solid transparent; }
+.qe-opt.right { background: color-mix(in srgb, #2fb585 12%, transparent); border-color: color-mix(in srgb, #2fb585 45%, transparent); }
+.qe-opt .input { flex: 1; min-width: 0; }
+.qe-opt > span { flex: 1; }
+.qe-radio { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid var(--line-2); display: grid; place-items: center; color: #fff; }
+.qe-opt.right .qe-radio { background: #2fb585; border-color: #2fb585; }
+.qe-add { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 560px) { .qe-ai-row { flex-direction: column; } .qn-row { grid-template-columns: 1fr; } }

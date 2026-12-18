@@ -205,3 +205,19 @@ html body .reader-page.rs-clean .reading-surface .article-copy > p:first-of-type
 .studio-drawer .audio-page.embedded > .topbar h1 { font-size: 24px; }
 .studio-drawer .library-tabs { overflow-x: auto; }
 @media (max-width: 680px) { .studio-drawer { border-left: 0; } }
+
+/* ─── Queue: always-visible delete buttons ─── */
+.q-delete { width: 30px; height: 30px; flex: none; display: inline-grid; place-items: center; border-radius: 9px; color: var(--muted); transition: background-color .2s, color .2s, transform .2s; }
+.q-delete:hover { background: color-mix(in srgb, var(--error, #e5484d) 16%, transparent); color: var(--error, #e5484d); transform: scale(1.1); }
+.q-toggle.danger { color: var(--error, #e5484d); border-color: color-mix(in srgb, var(--error, #e5484d) 40%, var(--line)); }
+.q-toggle.danger:hover { background: color-mix(in srgb, var(--error, #e5484d) 14%, transparent); }
+
+/* ─── Mind map: concept types and connections ─── */
+.mm-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 2px 8px; }
+.mm-kind { font-size: 11.5px; font-weight: 600; padding: 4px 10px 4px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--kc) 55%, transparent); background: color-mix(in srgb, var(--kc) 12%, transparent); color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+.mm-kind::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--kc); }
+.mm-kind.off { opacity: .45; text-decoration: line-through; }
+.mm-kind-tag { margin-left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; color: var(--kc); background: color-mix(in srgb, var(--kc) 14%, transparent); }
+.mm-related { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.mm-related em { color: var(--muted); }
+.chip.on { background: var(--accent-soft, color-mix(in srgb, var(--accent) 16%, transparent)); }

@@ -459,10 +459,11 @@ def mind_map(title: str, chapters: list[tuple[int, str, str]]) -> dict:
     if len(chapters) > 1:
         for idx, ch_title, content in chapters[:14]:
             phrases = key_phrases(content, 5, corpus)
-            node = {"id": f"c{idx}", "label": ch_title, "chapter_index": idx, "children": []}
+            node = {"id": f"c{idx}", "label": ch_title, "chapter_index": idx, "children": [], "importance": 2, "kind": "concept"}
             for j, ph in enumerate(phrases):
                 defs = find_definitions(ph, content, 1)
-                node["children"].append({"id": f"c{idx}-{j}", "label": ph, "detail": defs[0] if defs else None, "chapter_index": idx, "children": []})
+                node["children"].append({"id": f"c{idx}-{j}", "label": ph, "detail": defs[0] if defs else None, "chapter_index": idx, "children": [],
+                                         "importance": 1, "kind": _guess_kind(ph, defs[0] if defs else None)})
             root["children"].append(node)
     else:
         idx, ch_title, content = chapters[0]
@@ -470,12 +471,46 @@ def mind_map(title: str, chapters: list[tuple[int, str, str]]) -> dict:
         clusters = _cluster_phrases(phrases, content)
         for j, (head, members) in enumerate(clusters):
             defs = find_definitions(head, content, 1)
-            node = {"id": f"k{j}", "label": head, "detail": defs[0] if defs else None, "chapter_index": idx, "children": []}
+            node = {"id": f"k{j}", "label": head, "detail": defs[0] if defs else None, "chapter_index": idx, "children": [],
+                    "importance": 3 if j < 2 else 2 if j < 4 else 1, "kind": _guess_kind(head, defs[0] if defs else None)}
             for m_i, m in enumerate(members):
                 d = find_definitions(m, content, 1)
-                node["children"].append({"id": f"k{j}-{m_i}", "label": m, "detail": d[0] if d else None, "chapter_index": idx, "children": []})
+                node["children"].append({"id": f"k{j}-{m_i}", "label": m, "detail": d[0] if d else None, "chapter_index": idx, "children": [],
+                                         "importance": 1, "kind": _guess_kind(m, d[0] if d else None)})
             root["children"].append(node)
-    return {"root": root}
+    return {"root": root, "links": _mind_links(root, chapters)}
+
+
+_KIND_CUES = (
+    ("process", re.compile(r"\b(process|steps?|stages?|phases?|procedure|method|cycle)\b", re.I)),
+    ("cause", re.compile(r"\b(causes?|because|due to|leads? to|results? from)\b", re.I)),
+    ("effect", re.compile(r"\b(effects?|results? in|consequences?|impact|outcomes?)\b", re.I)),
+    ("example", re.compile(r"\b(for example|for instance|such as|e\.g\.)\b", re.I)),
+    ("principle", re.compile(r"\b(law|principle|rule|theory|theorem)\b", re.I)),
+)
+
+
+def _guess_kind(label: str, detail: str | None) -> str:
+    text = f"{label} {detail or ''}"
+    for kind, rx in _KIND_CUES:
+        if rx.search(text):
+            return kind
+    return "definition" if detail else "concept"
+
+
+def _mind_links(root: dict, chapters) -> list[dict]:
+    """Connect two branches when their names turn up in the same sentences (the more often, the stronger the link)."""
+    sents = [s.lower() for _, _, content in chapters for s in sentences(content)]
+    heads = [(b["id"], b["label"].lower()) for b in root["children"] if len(b["label"]) > 2]
+    occ = {i: {k for k, s in enumerate(sents) if label in s} for i, label in heads}
+    scored = []
+    for x in range(len(heads)):
+        for y in range(x + 1, len(heads)):
+            both = len(occ[heads[x][0]] & occ[heads[y][0]])
+            if both:
+                scored.append((both, heads[x][0], heads[y][0]))
+    scored.sort(reverse=True)
+    return [{"source": a, "target": b, "relation": "appears with"} for _, a, b in scored[:6]]
 
 
 def _cluster_phrases(phrases: list[str], text: str, n_clusters: int = 5) -> list[tuple[str, list[str]]]:

@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, BookmarkPlus, BookOpen, Brain, ChevronRight, CircleHelp, Copy, GitCompare, Image as ImageIcon,
+  ArrowLeft, BookmarkPlus, BookOpen, Brain, ChevronRight, CircleHelp, Copy, GitCompare, GraduationCap, Image as ImageIcon,
   Check, Lightbulb, MessageSquare, Mic, Search, Send, Square, Sparkles, ThumbsDown, ThumbsUp, Trash2, Volume2, Workflow, X, Zap,
 } from 'lucide-react';
 import { api } from '../../api/client';
@@ -13,11 +13,13 @@ import { speak } from '../../lib/speech';
 import { Cover, ErrorState, RichText, Segmented, Spinner } from '../ui';
 import Diagram from './Diagram';
 import MindMap from './MindMap';
+import LessonView from './Lesson';
 import { AILoading, CompareView, DefineView, ExplainView, QuizView, SummaryView, useAIRequest, VisualView } from './tools';
 
 const TOOLS = [
   { id: 'summarize', label: 'Summarize', sub: 'Brief, standard or deep dive', icon: Sparkles },
   { id: 'explain', label: 'Explain', sub: 'Simple, student, expert, analogy', icon: Lightbulb },
+  { id: 'lesson', label: 'Explain concepts', sub: 'Pictures, mind map, video & MCQs', icon: GraduationCap },
   { id: 'mindmap', label: 'Mind map', sub: 'See the big picture', icon: Brain },
   { id: 'diagram', label: 'Diagram & flowchart', sub: 'Turn ideas into visuals', icon: Workflow },
   { id: 'quiz', label: 'Quiz me', sub: 'Questions + flashcards', icon: CircleHelp },
@@ -255,6 +257,7 @@ export default function AIPanel() {
   const views = {
     summarize: <SummaryView ctx={ctx} saveNote={saveNote} askChat={askChat} />,
     explain: <ExplainView ctx={ctx} saveNote={saveNote} />,
+    lesson: <LessonView ctx={ctx} saveNote={saveNote} openChapter={openChapter} />,
     mindmap: <MindMapView ctx={ctx} saveNote={saveNote} openChapter={openChapter} />,
     diagram: <DiagramView ctx={ctx} saveNote={saveNote} />,
     quiz: <QuizView ctx={ctx} saveNote={saveNote} />,

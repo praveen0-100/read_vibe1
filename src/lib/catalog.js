@@ -92,8 +92,8 @@ export async function searchArchiveTexts({ q, page = 1 }) {
 }
 
 // LibriVox audiobooks are public-domain recordings hosted by the Internet Archive.
-export async function searchAudiobooks({ q, page = 1 }) {
-  const query = `collection:librivoxaudio AND mediatype:audio${q ? ` AND (${q})` : ''}`;
+export async function searchAudiobooks({ q, page = 1, language }) {
+  const query = `collection:librivoxaudio AND mediatype:audio${language ? ` AND language:(${language})` : ''}${q ? ` AND (${q})` : ''}`;
   const p = new URLSearchParams({ q: query, rows: 24, page, output: 'json', sort: 'downloads desc' });
   ['identifier', 'title', 'creator', 'downloads'].forEach((f) => p.append('fl[]', f));
   const d = (await j(`https://archive.org/advancedsearch.php?${p}`)).response;
@@ -119,8 +119,9 @@ export async function audiobookTracks(identifier) {
   }));
 }
 
-export async function searchPodcasts({ q }) {
-  const p = new URLSearchParams({ term: q || 'books', media: 'podcast', entity: 'podcast', limit: 24 });
+export async function searchPodcasts({ q, language, store }) {
+  const p = new URLSearchParams({ term: `${q || 'books'}${language ? ` ${language}` : ''}`, media: 'podcast', entity: 'podcast', limit: 24 });
+  if (store) p.set('country', store);
   const d = await j(`https://itunes.apple.com/search?${p}`);
   return {
     next: false,

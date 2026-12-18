@@ -401,3 +401,52 @@ def test_hosted_postgres_urls_are_normalised():
     assert _normalise_url("postgres://u:p@h:5432/db") == "postgresql+psycopg://u:p@h:5432/db"
     assert _normalise_url("postgresql://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert _normalise_url("sqlite:////data/x.db") == "sqlite:////data/x.db"
+
+
+# ─── Quizzes & concept lessons ────────────────────
+def test_quiz_crud_ai_and_manual_edit(client, auth):
+    doc = _upload_text(client, auth, "quizsrc.txt", DESIGN_THINKING)["document"]
+    # AI-written (local engine in tests) from a document
+    r = client.post("/api/quizzes/generate", headers=auth, json={"document_id": doc["id"], "count": 5, "difficulty": "hard", "focus": "empathy"})
+    assert r.status_code == 201, r.text
+    quiz = r.json()
+    assert quiz["count"] >= 1 and all(q["id"] for q in quiz["questions"])
+    for q in quiz["questions"]:
+        if q["type"] != "short_answer":
+            assert 0 <= q["correct"] < len(q["options"])
+    # manual edit: a hand-written question, a bad answer index is clamped
+    qs = quiz["questions"] + [{"type": "multiple_choice", "question": "Pick one", "options": ["a", "b", "c"], "correct": 9}]
+    r = client.patch(f"/api/quizzes/{quiz['id']}", headers=auth, json={"title": "My quiz", "questions": qs})
+    assert r.status_code == 200 and r.json()["title"] == "My quiz"
+    assert r.json()["questions"][-1]["correct"] == 2
+    n = r.json()["count"]
+    # prompt edits the local engine understands
+    r = client.post(f"/api/quizzes/{quiz['id']}/ai-edit", headers=auth, json={"prompt": "remove question 1"})
+    assert r.status_code == 200 and r.json()["count"] == n - 1
+    assert client.post(f"/api/quizzes/{quiz['id']}/ai-edit", headers=auth, json={"prompt": "rewrite it as a poem"}).status_code == 422
+    # attempts and listing
+    assert client.post(f"/api/quizzes/{quiz['id']}/attempts", headers=auth, json={"score": 2, "total": 3}).json()["best"] == 2 / 3
+    assert client.post(f"/api/quizzes/{quiz['id']}/attempts", headers=auth, json={"score": 4, "total": 3}).status_code == 422
+    assert any(x["id"] == quiz["id"] for x in client.get("/api/quizzes", headers=auth).json()["items"])
+    # blank manual quiz, then delete
+    blank = client.post("/api/quizzes", headers=auth, json={"title": "Blank"}).json()
+    assert blank["count"] == 0
+    assert client.delete(f"/api/quizzes/{blank['id']}", headers=auth).status_code == 204
+    assert client.get(f"/api/quizzes/{blank['id']}", headers=auth).status_code == 404
+
+
+def test_concept_lesson(client, auth):
+    doc = _upload_text(client, auth, "lessonsrc.txt", DESIGN_THINKING)["document"]
+    r = client.post("/api/ai/lesson", headers=auth, json={"document_id": doc["id"]})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["concepts"] and all(c["name"] and c["simple"] and c["image"]["seed"] for c in d["concepts"])
+    assert d["scenes"] and all(s["narration"] for s in d["scenes"])
+    assert d["mindmap"]["root"]["children"]
+    assert d["quiz"]["questions"]
+
+
+def test_new_deck_themes_render(client, auth):
+    for theme in ("ocean", "paper", "mono", "lavender"):
+        r = client.get(f"/api/decks/art/image?seed=idea&theme={theme}&w=320&h=180")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"

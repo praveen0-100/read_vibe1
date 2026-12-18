@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from ..deps import DB, CurrentUser, get_owned_document
 from ..models import Highlight
 from ..schemas import ChatIn, CompareIn, DefineIn, DiagramIn, ExplainIn, MindMapIn, OverviewIn, QuizIn, SummarizeIn, TranslateIn, VisualIn
-from ..services import ai, languages, llm, lookup as lookup_svc, nlp, overview, translate
+from ..services import ai, languages, llm, lesson as lesson_svc, lookup as lookup_svc, nlp, overview, translate
 
 log = logging.getLogger("readvibe.ai")
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -87,6 +87,13 @@ def chat(body: ChatIn, user: CurrentUser, db: DB):
 def mindmap(body: MindMapIn, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, body.document_id)
     return ai.mind_map(doc, body.chapter_index)
+
+
+@router.post("/lesson")
+def lesson(body: MindMapIn, user: CurrentUser, db: DB):
+    """Analyse the concepts of a document or chapter and explain them: pictures, a mind map, a narrated video script and MCQs."""
+    doc = get_owned_document(db, user, body.document_id)
+    return lesson_svc.build(doc, body.chapter_index)
 
 
 @router.post("/diagram")

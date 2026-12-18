@@ -391,6 +391,20 @@ class Card(TimestampMixin, Base):
     suspended: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class Quiz(TimestampMixin, Base):
+    """A saved quiz: written by the AI from a document, by prompting, or by hand. Questions are a JSON list."""
+
+    __tablename__ = "quizzes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[str | None] = mapped_column(ForeignKey("documents.id", ondelete="SET NULL"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    questions: Mapped[list] = mapped_column(JSON, default=list)
+    source: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {kind: ai|manual|lesson, prompt, engine}
+    attempts: Mapped[list | None] = mapped_column(JSON, nullable=True)  # [{score, total, at}]
+
+
 class ReviewLog(Base):
     __tablename__ = "review_logs"
 

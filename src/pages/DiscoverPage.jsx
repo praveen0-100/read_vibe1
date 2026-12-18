@@ -11,6 +11,8 @@ import {
 import { EmptyState, Skeleton } from '../components/ui';
 import DiscoverListen from '../components/audio/DiscoverListen';
 import { initials } from '../lib/format';
+import { DISCOVER_LANGS, langOf, loadLangs, saveLangs } from '../lib/discoverLang';
+import { translateTexts } from '../lib/translateClient';
 
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
@@ -95,11 +97,15 @@ export default function DiscoverPage() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [genre, setGenre] = useState(null);
-  const [archive, setArchive] = useState(false);
+  const [source, setSource] = useState('all'); // all | gutenberg | archive — 'all' searches Project Gutenberg and the Internet Archive together
   const [state, setState] = useState({ items: [], next: false, loading: false, error: null });
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(null);
   const [player, setPlayer] = useState(null);
+  const [langs, setLangs] = useState(loadLangs); // audio: the language of the audio to find; translate: language to show titles in
+  const [tr, setTr] = useState({}); // translated title / author text, by the original
+  const setLang = (patch) => setLangs((l) => { const n = { ...l, ...patch }; saveLangs(n); return n; });
+  const tx = (s) => (langs.translate !== 'off' && tr[s]) || s;
   const [transcript, setTranscript] = useState(null);
   const [fresh, setFresh] = useState({ loading: true, error: null, data: null });
   const [follows, setFollows] = useState(() => store.get(FOLLOWS, []));
@@ -143,16 +149,44 @@ export default function DiscoverPage() {
     setState((s) => ({ ...s, loading: true, error: null, items: pg === 1 ? [] : s.items }));
     try {
       let r;
-      if (tab === 'ebooks') r = archive ? await searchArchiveTexts({ q: query, page: pg }) : await searchGutenberg({ q: query, topic: GENRES.find((g) => g.id === genre)?.topic, page: pg });
-      else if (tab === 'audiobooks') r = await searchAudiobooks({ q: query, page: pg });
-      else r = await searchPodcasts({ q: query });
+      if (tab === 'ebooks') {
+        const topic = GENRES.find((g) => g.id === genre)?.topic;
+        if (source === 'gutenberg') r = await searchGutenberg({ q: query, topic, page: pg });
+        else if (source === 'archive') r = await searchArchiveTexts({ q: query, page: pg });
+        else {
+          // All: Project Gutenberg text first, merged with Internet Archive texts (a genre only narrows Gutenberg).
+          const [g, a] = await Promise.allSettled([searchGutenberg({ q: query, topic, page: pg }), topic ? Promise.resolve({ items: [], next: false }) : searchArchiveTexts({ q: query, page: pg })]);
+          if (g.status === 'rejected' && a.status === 'rejected') throw g.reason;
+          const gi = g.value?.items || []; const ai = a.value?.items || [];
+          const merged = []; const seenKeys = new Set();
+          for (let i = 0; i < Math.max(gi.length, ai.length); i += 1) [gi[i], ai[i]].forEach((it) => { if (it && !seenKeys.has(`${it.source}:${it.id}`)) { seenKeys.add(`${it.source}:${it.id}`); merged.push(it); } });
+          r = { items: merged, next: !!(g.value?.next || a.value?.next) };
+        }
+      }
+      else if (tab === 'audiobooks') r = await searchAudiobooks({ q: query, page: pg, language: langOf(langs.audio)?.archive });
+      else r = await searchPodcasts({ q: query, language: langs.audio !== 'all' ? langOf(langs.audio)?.label : undefined, store: langOf(langs.audio)?.store });
       setState((s) => ({ items: pg === 1 ? r.items : [...s.items, ...r.items], next: r.next, loading: false, error: null }));
     } catch (e) {
       setState({ items: [], next: false, loading: false, error: e.message });
     }
-  }, [tab, query, genre, archive]);
+  }, [tab, query, genre, source, langs.audio]);
 
   useEffect(() => { if (tab !== 'learn' && tab !== 'new') { setPage(1); run(1); } }, [run, tab]);
+
+  // Translate the titles and authors of audiobooks and podcasts on screen into the chosen language.
+  const shown = tab === 'new' ? [...(fresh.data?.audiobooks || []), ...(fresh.data?.podcasts || [])] : state.items; // only what is on screen
+  useEffect(() => {
+    if (langs.translate === 'off' || tab === 'ebooks' || tab === 'learn') return undefined;
+    const ctl = new AbortController();
+    const src = [...new Set(shown.filter((it) => it.source === 'librivox' || it.source === 'podcast').flatMap((it) => [it.title, it.author]).filter(Boolean))].filter((s) => !tr[s]);
+    if (!src.length) return undefined;
+    translateTexts(src, langs.translate, 'en', { signal: ctl.signal }).then((r) => {
+      if (!r || ctl.signal.aborted) return;
+      setTr((m) => ({ ...m, ...Object.fromEntries(src.map((s, n) => [s, r.out[n]]).filter(([, v]) => v)) }));
+    }).catch(() => {});
+    return () => ctl.abort();
+  }, [langs.translate, state.items, fresh.data, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTr({}); }, [langs.translate]);
 
   // Import the title into the library (once) and return its document id.
   const ensureDoc = async (item) => {
@@ -199,8 +233,8 @@ export default function DiscoverPage() {
         {isNew(it) && <span className="dc-new">NEW</span>}
         <Cover item={it} />
         <div className="dc-info">
-          <h3>{it.title}</h3>
-          <p>{it.author}</p>
+          <h3 title={tx(it.title) !== it.title ? it.title : undefined}>{tx(it.title)}</h3>
+          <p>{tx(it.author)}</p>
           {it.meta && <small className="dc-meta"><BookOpen size={12} aria-hidden="true" /> {it.meta}</small>}
         </div>
         <div className="dc-actions">
@@ -270,13 +304,30 @@ export default function DiscoverPage() {
             {q && <button type="button" className="icon-ghost sm" onClick={() => { setQ(''); setQuery(''); }} aria-label="Clear"><X size={16} /></button>}
           </form>
 
+          {(tab === 'audiobooks' || tab === 'podcasts') && (
+            <div className="dc-langrow">
+              <label>Audio language
+                <select className="input" value={langs.audio} onChange={(e) => setLang({ audio: e.target.value })} aria-label="Language of the audio">
+                  <option value="all">Any language</option>
+                  {DISCOVER_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label} · {l.native}</option>)}
+                </select>
+              </label>
+              <label>Show titles in
+                <select className="input" value={langs.translate} onChange={(e) => setLang({ translate: e.target.value })} aria-label="Translate titles into">
+                  <option value="off">Original</option>
+                  {DISCOVER_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label} · {l.native}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+
           {tab === 'ebooks' && (
             <>
             <p className="dc-caption">Also search for</p>
             <div className="dc-chips" role="group" aria-label="Genres">
-              <button className={`dc-chip src ${archive ? '' : 'on'}`} onClick={() => setArchive(false)}>Project Gutenberg</button>
-              <button className={`dc-chip src ${archive ? 'on' : ''}`} onClick={() => { setArchive(true); setGenre(null); }}>Internet Archive</button>
-              {!archive && GENRES.map((g) => (
+              <button className={`dc-chip src ${source === 'all' ? 'on' : ''}`} onClick={() => setSource('all')}>All</button>
+              <button className={`dc-chip src ${source === 'archive' ? 'on' : ''}`} onClick={() => { setSource('archive'); setGenre(null); }}>Internet Archive</button>
+              {source !== 'archive' && GENRES.map((g) => (
                 <button key={g.id} className={`dc-chip ${genre === g.id ? 'on' : ''}`} onClick={() => setGenre(genre === g.id ? null : g.id)}>{g.label}</button>
               ))}
             </div>
@@ -316,7 +367,7 @@ export default function DiscoverPage() {
       )}
 
       {transcript && <Transcript key={transcript.docId} {...transcript} onClose={() => setTranscript(null)} />}
-      {player && <DiscoverListen item={player.item} tracks={player.tracks} onClose={() => setPlayer(null)} />}
+      {player && <DiscoverListen item={player.item} tracks={player.tracks} onClose={() => setPlayer(null)} trLang={langs.translate} onTrLang={(code) => setLang({ translate: code })} />}
     </div>
   );
 }

@@ -20,6 +20,16 @@ THEMES: dict[str, dict[str, str]] = {
     "nebula": {"name": "Nebula", "bg0": "#0c0818", "bg1": "#241046", "a1": "#ff5fd2", "a2": "#8b6bff", "a3": "#ffb86b", "text": "#f6efff", "muted": "#b7a6d6", "panel": "#1a1032"},
     "solar": {"name": "Solar", "bg0": "#150a06", "bg1": "#3a1a0c", "a1": "#ffb347", "a2": "#ff6b4a", "a3": "#ffe08a", "text": "#fff4e8", "muted": "#d1a98c", "panel": "#26120a"},
     "frost": {"name": "Frost", "bg0": "#f4f8fc", "bg1": "#dbe8f5", "a1": "#1769e0", "a2": "#7b4dff", "a3": "#00a6a6", "text": "#0e1b2c", "muted": "#51647a", "panel": "#ffffff"},
+    "ocean": {"name": "Ocean", "bg0": "#041a24", "bg1": "#0a4a5c", "a1": "#22d3ee", "a2": "#3b82f6", "a3": "#a7f3d0", "text": "#e8fbff", "muted": "#8cc4d4", "panel": "#08303d"},
+    "forest": {"name": "Forest", "bg0": "#07140d", "bg1": "#12331f", "a1": "#4ade80", "a2": "#a3e635", "a3": "#fde68a", "text": "#eefbf1", "muted": "#93b8a0", "panel": "#0e2418"},
+    "sunset": {"name": "Sunset", "bg0": "#1a0b14", "bg1": "#4a1a3a", "a1": "#fb7185", "a2": "#f59e0b", "a3": "#c084fc", "text": "#fff1f3", "muted": "#d4a5b5", "panel": "#2a1020"},
+    "midnight": {"name": "Midnight", "bg0": "#050816", "bg1": "#101a3d", "a1": "#818cf8", "a2": "#38bdf8", "a3": "#f0abfc", "text": "#eef1ff", "muted": "#97a3d6", "panel": "#0b1230"},
+    "rose": {"name": "Rose", "bg0": "#fff5f7", "bg1": "#ffe0e8", "a1": "#e11d74", "a2": "#8b5cf6", "a3": "#f59e0b", "text": "#2a0f1a", "muted": "#7a4b5c", "panel": "#ffffff"},
+    "paper": {"name": "Paper", "bg0": "#faf6ee", "bg1": "#efe5d2", "a1": "#b45309", "a2": "#0f766e", "a3": "#7c3aed", "text": "#2b2118", "muted": "#6b5a46", "panel": "#fffdf8"},
+    "mint": {"name": "Mint", "bg0": "#f0fbf6", "bg1": "#d2f1e3", "a1": "#059669", "a2": "#0ea5e9", "a3": "#d97706", "text": "#0b2a20", "muted": "#487a68", "panel": "#ffffff"},
+    "mono": {"name": "Mono", "bg0": "#0a0a0a", "bg1": "#1f1f1f", "a1": "#f5f5f5", "a2": "#a3a3a3", "a3": "#e5e5e5", "text": "#fafafa", "muted": "#a3a3a3", "panel": "#171717"},
+    "crimson": {"name": "Crimson", "bg0": "#140507", "bg1": "#3d0d14", "a1": "#ff4d5e", "a2": "#ff9a3d", "a3": "#ffd166", "text": "#fff0f0", "muted": "#d9a0a5", "panel": "#240a0e"},
+    "lavender": {"name": "Lavender", "bg0": "#f6f3ff", "bg1": "#e4dcff", "a1": "#7c3aed", "a2": "#ec4899", "a3": "#0ea5e9", "text": "#1c1233", "muted": "#5f5480", "panel": "#ffffff"},
 }
 STYLES = ("orbit", "network", "wave", "crystal")
 

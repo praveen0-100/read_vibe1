@@ -5,7 +5,8 @@ import { BookOpen, Brain, CheckCircle2, Download, EyeOff, Flame, Loader2, Plus, 
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useQuery } from '../hooks/useAsync';
-import { EmptyState, Field, Menu, Modal, Skeleton } from '../components/ui';
+import { EmptyState, Field, Menu, Modal, Segmented, Skeleton } from '../components/ui';
+import QuizStudio from '../components/study/QuizStudio';
 
 const GRADES = [
   { id: 'again', label: 'Again', hint: 'Forgot it — see it again in 10 minutes', key: '1' },
@@ -33,6 +34,7 @@ export default function StudyPage() {
   const queue = useQuery(() => api.study.queue({ limit: 30 }), [version, dataVersion]);
   const stats = useQuery(() => api.study.stats(), [version, dataVersion]);
   const docs = useQuery(() => api.documents.list({ sort: 'recent' }), []);
+  const [section, setSection] = useState('cards'); // cards | quizzes
   const [flipped, setFlipped] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(0);
@@ -55,13 +57,13 @@ export default function StudyPage() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (/input|textarea|select/i.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
+      if (section !== 'cards' || /input|textarea|select|button/i.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setFlipped(true); }
       if (flipped) { const g = GRADES.find((x) => x.key === e.key); if (g) grade(g.id); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flipped, grade]);
+  }, [flipped, grade, section]);
 
   const make = async (fn, label) => {
     setBusy(true);
@@ -84,14 +86,18 @@ export default function StudyPage() {
       <header className="topbar">
         <div><div className="eyebrow">STUDY</div><h1>Remember what you read.</h1></div>
         <div className="top-actions">
+          <Segmented size="sm" value={section} onChange={setSection} label="Study section" options={[{ value: 'cards', label: 'Flashcards' }, { value: 'quizzes', label: 'Quizzes' }]} />
+          {section === 'cards' && <>
           <Menu label="Export cards" align="right" trigger={<span className="secondary-button"><Download size={14} /> Export</span>} items={[
             { label: 'For Anki (.txt)', icon: Download, onClick: () => api.study.exportCards('anki').catch((e) => notify(e.message, 'error')) },
             { label: 'Spreadsheet (.csv)', icon: Download, onClick: () => api.study.exportCards('csv').catch((e) => notify(e.message, 'error')) },
           ]} />
           <button className="primary-button" onClick={() => setAdding(true)}><Plus size={15} /> New card</button>
+          </>}
         </div>
       </header>
 
+      {section === 'quizzes' ? <QuizStudio /> : <>
       <div className="st-stats" aria-label="Study statistics">
         <Stat icon={Brain} label="due now" value={s?.due} />
         <Stat icon={Sparkles} label="new" value={s?.new} />
@@ -143,6 +149,8 @@ export default function StudyPage() {
         ))}
         {busy && <Loader2 size={14} className="spin" />}
       </section>
+
+      </>}
 
       <Modal open={adding} onClose={() => setAdding(false)} title="New flashcard" size="sm"
         footer={<><button className="secondary-button" onClick={() => setAdding(false)}>Cancel</button><button className="primary-button" form="newcard" disabled={!draft.front.trim() || !draft.back.trim()}>Add card</button></>}>

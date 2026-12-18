@@ -381,26 +381,64 @@ def mind_map(doc: Document, chapter_index: int | None) -> dict:
                 llm.READER_SYSTEM,
                 f"Build a mind map of “{title}” for a reader.\n\n<text>\n{_trim(scope_text, 4500)}\n</text>\n\n"
                 "Give 4-7 main branches (the big ideas, in the order the text develops them), each with a one-sentence `detail` taken from the "
-                "text and 2-4 sub-points (short labels of at most 5 words, each with its own one-sentence `detail`). Use only what the text says.",
+                "text and 2-4 sub-points (short labels of at most 5 words, each with its own one-sentence `detail`). "
+                "Rate each branch `importance` 1-3 (3 = central to the text) and tag every branch and sub-point with a `kind`: "
+                "definition, principle, process, example, cause, effect, claim or person. Add 2-6 `links`: relations between two different branches or sub-points "
+                "(`source` and `target` are their labels, `relation` is a 1-3 word verb phrase such as \"leads to\", \"contrasts with\", \"depends on\"). Use only what the text says.",
                 _MINDMAP_SCHEMA,
                 max_tokens=3500,
             )
             only = chapter_index if chapter_index is not None else None
             root = {"id": "root", "label": title, "children": []}
             for i, b in enumerate(data["branches"][:8]):
-                node = {"id": f"k{i}", "label": str(b.get("label", ""))[:80], "detail": b.get("detail") or None, "chapter_index": only, "children": []}
+                node = {"id": f"k{i}", "label": str(b.get("label", ""))[:80], "detail": b.get("detail") or None, "chapter_index": only, "children": [],
+                        "importance": _importance(b.get("importance")), "kind": _kind(b.get("kind"))}
                 for j, c in enumerate((b.get("children") or [])[:5]):
-                    node["children"].append({"id": f"k{i}-{j}", "label": str(c.get("label", ""))[:80], "detail": c.get("detail") or None, "chapter_index": only, "children": []})
+                    node["children"].append({"id": f"k{i}-{j}", "label": str(c.get("label", ""))[:80], "detail": c.get("detail") or None, "chapter_index": only,
+                                             "children": [], "importance": 1, "kind": _kind(c.get("kind"))})
                 if node["label"]:
                     root["children"].append(node)
             if len(root["children"]) >= 2:
-                result = _with_engine({"root": root}, llm.provider_name())
+                result = _with_engine({"root": root, "links": _resolve_links(root, data.get("links"))}, llm.provider_name())
         except (llm.LLMUnavailable, KeyError, TypeError, AttributeError) as exc:
             log.info("mind map fallback: %s", exc)
     if result is None:
         result = _with_engine(nlp.mind_map(title, chapters), "local")
     _cache.set(key, result)
     return result
+
+
+MIND_KINDS = {"definition", "principle", "process", "example", "cause", "effect", "claim", "person", "concept"}
+
+
+def _importance(v) -> int:
+    try:
+        return max(1, min(3, int(v)))
+    except (TypeError, ValueError):
+        return 2
+
+
+def _kind(v) -> str:
+    v = str(v or "").strip().lower()
+    return v if v in MIND_KINDS else "concept"
+
+
+def _resolve_links(root: dict, raw) -> list[dict]:
+    """Turn the model's label-based relations into id-based links between nodes that really exist; drop anything else."""
+    nodes = {}
+    for b in root["children"]:
+        nodes[b["label"].strip().lower()] = b["id"]
+        for c in b["children"]:
+            nodes.setdefault(c["label"].strip().lower(), c["id"])
+    links, seen = [], set()
+    for r in (raw or [])[:10]:
+        if not isinstance(r, dict):
+            continue
+        s, t = nodes.get(str(r.get("source", "")).strip().lower()), nodes.get(str(r.get("target", "")).strip().lower())
+        if s and t and s != t and (s, t) not in seen and (t, s) not in seen:
+            seen.add((s, t))
+            links.append({"source": s, "target": t, "relation": str(r.get("relation") or "related to")[:40]})
+    return links
 
 
 _MINDMAP_SCHEMA = {
@@ -413,11 +451,14 @@ _MINDMAP_SCHEMA = {
                 "properties": {
                     "label": {"type": "string"},
                     "detail": {"type": "string"},
-                    "children": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "detail": {"type": "string"}}, "required": ["label"]}},
+                    "importance": {"type": "integer"},
+                    "kind": {"type": "string"},
+                    "children": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "detail": {"type": "string"}, "kind": {"type": "string"}}, "required": ["label"]}},
                 },
                 "required": ["label", "children"],
             },
         },
+        "links": {"type": "array", "items": {"type": "object", "properties": {"source": {"type": "string"}, "target": {"type": "string"}, "relation": {"type": "string"}}, "required": ["source", "target"]}},
     },
     "required": ["branches"],
 }
