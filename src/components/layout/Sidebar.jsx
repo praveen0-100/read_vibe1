@@ -1,9 +1,10 @@
 // ─── Sidebar & mobile navigation ─────────────────────────────────────────────
-import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen, Brain, Compass, FileText, GraduationCap, Headphones, Home, Library, LogOut, Menu as MenuIcon, Moon,
-  Presentation, Search, Settings, Sparkles, Sun, User, WifiOff,
+  LayoutGrid, Presentation, Search, Settings, Sparkles, Sun, User, WifiOff, X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { initials } from '../../lib/format';
@@ -116,23 +117,59 @@ export default function Sidebar() {
 
 export function MobileNav() {
   const { setUploadOpen } = useApp();
+  const [more, setMore] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => { setMore(false); }, [pathname]);
+  useEffect(() => {
+    if (!more) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setMore(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [more]);
   const tab = ({ to, label, icon: Icon, end }) => (
     <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>
       <Icon size={22} />
       <span>{label}</span>
     </NavLink>
   );
+  // Sections that have no tab of their own live under More, so every desktop feature is reachable on a phone.
+  const inTabs = ['/', '/discover', '/audio', '/library'];
+  const moreActive = !inTabs.some((p) => (p === '/' ? pathname === '/' : pathname.startsWith(p)));
+  const sections = [...NAV_ITEMS, { to: '/settings', label: 'Settings', icon: Settings }];
   return (
-    <nav className="mobile-nav" aria-label="Mobile navigation">
-      {tab({ to: '/', label: 'Today', icon: Home, end: true })}
-      {tab({ to: '/discover', label: 'Discover', icon: Compass })}
-      <button type="button" className="nav-create" onClick={() => setUploadOpen(true)} aria-label="Create — upload a document">
-        <Sparkles size={22} />
-        <span>Create</span>
-      </button>
-      {tab({ to: '/audio', label: 'Audio', icon: Headphones })}
-      {tab({ to: '/library', label: 'Library', icon: Library })}
-    </nav>
+    <>
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {tab({ to: '/', label: 'Today', icon: Home, end: true })}
+        {tab({ to: '/discover', label: 'Discover', icon: Compass })}
+        <button type="button" className="nav-create" onClick={() => setUploadOpen(true)} aria-label="Create — upload a document">
+          <Sparkles size={22} />
+          <span>Create</span>
+        </button>
+        {tab({ to: '/audio', label: 'Audio', icon: Headphones })}
+        {tab({ to: '/library', label: 'Library', icon: Library })}
+        <button type="button" className={`nav-more${moreActive || more ? ' active' : ''}`} onClick={() => setMore((v) => !v)} aria-expanded={more} aria-haspopup="dialog" aria-label="More sections">
+          <LayoutGrid size={22} />
+          <span>More</span>
+        </button>
+      </nav>
+      {more && createPortal(
+        <div className="more-scrim" onClick={() => setMore(false)}>
+          <div className="more-sheet" role="dialog" aria-label="All sections" onClick={(e) => e.stopPropagation()}>
+            <i className="more-grip" />
+            <header><strong>All sections</strong><button type="button" onClick={() => setMore(false)} aria-label="Close"><X size={18} /></button></header>
+            <div className="more-grid">
+              {sections.map(({ to, label, icon: Icon, end }) => (
+                <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')} onClick={() => setMore(false)}>
+                  <span><Icon size={22} /></span>
+                  {label}
+                </NavLink>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
