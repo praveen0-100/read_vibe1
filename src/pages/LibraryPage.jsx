@@ -130,11 +130,11 @@ function DocCard({ doc, view, onChange, onRemove, onEdit, savedOffline, albums =
   };
 
   const label = (b) => (albums.length > 1 ? ` (${b.tone})` : '');
-  const audioItems = albums.flatMap((b) => [
+  const audioItems = albums.filter((b) => b.status === 'ready').flatMap((b) => [
     { label: `Play audiobook${label(b)}`, icon: Headphones, onClick: () => { playbackActions.play(b.id); notify(`Playing “${doc.title}”`); } },
     { label: `Play next${label(b)}`, icon: ListStart, onClick: () => { queueActions.add(b, { next: true }); notify('Will play next'); } },
     { label: `Add to queue${label(b)}`, icon: ListEnd, onClick: () => { queueActions.add(b); notify('Added to queue'); } },
-    ...lists.slice(0, 5).map((l) => ({ label: `Add to “${l.name}”${label(b)}${l.ids.includes(b.id) ? ' ✓' : ''}`, icon: ListMusic, disabled: l.ids.includes(b.id), onClick: () => { playlistActions.add(l.id, b.id); notify(`Added to “${l.name}”`); } })),
+    ...lists.map((l) => ({ label: `Add to “${l.name}”${label(b)}${l.ids.includes(b.id) ? ' ✓' : ''}`, icon: ListMusic, disabled: l.ids.includes(b.id), onClick: () => { playlistActions.add(l.id, b.id); notify(`Added to “${l.name}”`); } })),
     { label: `New playlist…${label(b)}`, icon: ListPlus, onClick: () => onNewPlaylist?.(b.id) },
   ]);
 

@@ -36,7 +36,9 @@ export const slim = (b, { chapter = null } = {}) => {
   return row;
 };
 
-const asList = (x) => (Array.isArray(x) ? x : [x]).filter(Boolean).map((i) => slim(i));
+/** Only finished audiobooks can be queued: one still generating (or that failed) would stop the queue when its turn came. */
+export const playable = (b) => !!b && (b.status == null || b.status === 'ready');
+const asList = (x) => (Array.isArray(x) ? x : [x]).filter(playable).map((i) => slim(i));
 const shuffled = (list) => {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -47,6 +49,7 @@ export const queueActions = {
   /** Append (or, with `next`, insert at the front). Re-adding moves an album instead of duplicating it. */
   add(items, { next = false } = {}) {
     const add = asList(items);
+    if (!add.length) return 0;
     store.set((s) => {
       const keys = new Set(add.map(keyOf));
       const wholeBooks = new Set(add.filter((i) => i.chapter == null).map((i) => i.id));
@@ -56,9 +59,10 @@ export const queueActions = {
       const rest = s.queue.filter((q) => !keys.has(keyOf(q)) && !(q.chapter != null && wholeBooks.has(q.id)));
       return { ...s, queue: next ? [...fresh, ...rest] : [...rest, ...fresh] };
     });
+    return add.length;
   },
   /** Queue exactly one chapter of a book. */
-  addChapter(book, chapter, opts) { this.add({ ...slim(book, { chapter }) }, opts); },
+  addChapter(book, chapter, opts) { return this.add({ ...slim(book, { chapter }) }, opts); },
   /** Replace the queue with `items` (optionally shuffled) and return the first id to play. */
   playAll(items, { shuffle = false, skip } = {}) {
     let list = asList(items);

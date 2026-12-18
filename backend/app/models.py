@@ -191,8 +191,11 @@ class Audiobook(TimestampMixin, Base):
     tone: Mapped[str] = mapped_column(String(20), default="Regular")
     voice: Mapped[str | None] = mapped_column(String(200), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="queued")
-    # [{index, title, segments: [{text, pause_ms}], seconds}]
-    script: Mapped[list] = mapped_column(JSON, default=list)
+    # [{index, title, segments: [{text, pause_ms}], seconds}] — the whole narration, so it is only loaded when asked for
+    script: Mapped[list] = mapped_column(JSON, default=list, deferred=True)
+    # [{title, seconds, segments}] — enough to list chapters and compute progress without loading the script
+    outline: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
     rate: Mapped[float] = mapped_column(Float, default=1.0)
     pitch: Mapped[float] = mapped_column(Float, default=1.0)
     duration_seconds: Mapped[int] = mapped_column(Integer, default=0)

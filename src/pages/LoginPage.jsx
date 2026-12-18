@@ -1,5 +1,6 @@
 // ─── Sign in / sign up ────────────────────────────────────────────────────────
 import React, { useEffect, useState } from 'react';
+import Illustration from '../components/art/Illustration';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, AudioLines, BookOpen, Brain, Eye, EyeOff, Loader2, Moon, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -103,6 +104,7 @@ export default function LoginPage() {
             <li key={title}><span><Icon size={16} /></span><div><strong>{title}</strong><small>{text}</small></div></li>
           ))}
         </ul>
+        <Illustration scene="reading" size={300} className="auth-art" />
         <div className="auth-glow" />
         <Moon className="auth-moon" size={120} strokeWidth={0.6} />
       </section>

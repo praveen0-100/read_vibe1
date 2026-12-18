@@ -2,6 +2,7 @@
 //   books → tall portrait covers · audiobooks → square album art with a play badge · podcasts → rounded artwork with a mic badge
 // Every tile shows the item's OWN cover when it has one; without one it gets a poster generated from its title (so no two look alike).
 import React, { useState } from 'react';
+import CoverArt from '../art/CoverArt';
 import { Headphones, Mic, Play } from 'lucide-react';
 import { useCoverUrl } from '../../lib/covers';
 import AlbumArt from '../audio/AlbumArt';
@@ -22,7 +23,7 @@ export function Poster({ title = '', author = '', tag = '' }) {
   };
   return (
     <div className={`hp-poster m${motif}`} style={style} aria-hidden="true">
-      <i className="hp-motif" />
+      <i className="hp-motif" /><CoverArt title={title} className="hp-art" />
       {tag && <small className="hp-tag">{tag}</small>}
       <strong>{title.length > 64 ? `${title.slice(0, 62)}…` : title}</strong>
       {author && <em>{author}</em>}

@@ -8,7 +8,7 @@ import { api } from '../../api/client';
 import AnnotatePanel from './AnnotatePanel';
 import { useApp } from '../../context/AppContext';
 import { useDebounce } from '../../hooks/useAsync';
-import { READING_FONTS } from '../../lib/prefs';
+import { READING_FONTS, READING_STYLES } from '../../lib/prefs';
 import { Segmented, Slider, Switch } from '../ui';
 
 export const HIGHLIGHT_CATEGORIES = [
@@ -28,6 +28,12 @@ export function ReaderSettings({ onClose }) {
   return (
     <div className="popover reader-settings" role="dialog" aria-label="Reading settings">
       <div className="popover-head"><strong>Display</strong><button className="icon-ghost sm" onClick={onClose} aria-label="Close"><X size={14} /></button></div>
+      <div className="eyebrow">READING STYLE</div>
+      <div className="style-options" role="radiogroup" aria-label="Reading style">
+        {Object.entries(READING_STYLES).map(([id, { label, ...preset }]) => (
+          <button key={id} role="radio" aria-checked={(r.bookStyle || 'classic') === id} className={`style-chip style-${id} ${(r.bookStyle || 'classic') === id ? 'chosen' : ''}`} onClick={() => set(preset)}><b>Aa</b><small>{label}</small></button>
+        ))}
+      </div>
       <div className="eyebrow">PAGE</div>
       <div className="paper-options" role="radiogroup" aria-label="Page colour">
         {[['paper', 'Paper'], ['sepia', 'Sepia'], ['night', 'Night'], ['contrast', 'High contrast']].map(([id, label]) => (

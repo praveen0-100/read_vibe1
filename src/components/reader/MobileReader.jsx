@@ -7,7 +7,7 @@ import {
   Sparkles, StickyNote, Trash2, Type, WifiOff, X, ChevronUp, SlidersHorizontal, Rows3, Maximize, Minimize, Pause, Play,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { READING_FONTS } from '../../lib/prefs';
+import { READING_FONTS, READING_STYLES } from '../../lib/prefs';
 import { flushSync } from 'react-dom';
 import { createCurl, easeInOut, easeOut, snapshotPage } from '../../lib/pageCurl';
 import { wordAtPoint, wordRect } from '../../lib/spokenWord';
@@ -36,10 +36,7 @@ const PAPERS = [
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // One tap re-types the whole page: the DK-encyclopedia look (bold sans, justified, tight rhythm) or a classic serif novel
-const STYLE_PRESETS = {
-  encyclopedia: { bookStyle: 'encyclopedia', font: 'sourcesans', fontSize: 17, lineHeight: 1.42, align: 'justify' },
-  classic: { bookStyle: 'classic', font: 'serif', fontSize: 18, lineHeight: 1.75, align: 'left' },
-};
+const STYLE_PRESETS = Object.fromEntries(Object.entries(READING_STYLES).map(([id, { label, ...preset }]) => [id, preset]));
 
 // ─── Display settings (Text · Lighting) ───────────────────────────────────────
 function DisplaySheet({ onClose }) {
@@ -65,6 +62,8 @@ function DisplaySheet({ onClose }) {
             <select value={r.bookStyle || 'classic'} onChange={(e) => set(STYLE_PRESETS[e.target.value])} aria-label="Page style">
               <option value="encyclopedia">Encyclopedia</option>
               <option value="classic">Classic novel</option>
+              <option value="clean">Clean</option>
+              <option value="storybook">Storybook</option>
             </select>
           </div>
           <div className="mr-fonts" role="radiogroup" aria-label="Typeface">
@@ -195,7 +194,7 @@ export default function MobileReader({
   doc, chapter, chapterIndex, chapterLoading, highlights, allHighlights, searchQuery, setSearchQuery, searchOpen, setSearchOpen,
   bookmarks, onToggleBookmark, onDeleteBookmark, onHighlightClick, goChapter, setMode, fullscreen,
   surfaceRef, articleRef, ratioRef, pendingScroll, pendingFind, saveProgress, lastActivity,
-  narrator, listen, startListening, segMeta, onWordTap, lang = 'en', onOverview, languageToggle, transcriptLanguage, offlineMode, saveOffline, onHub, downloadOriginal, navigate, openAI, notify, children,
+  narrator, listen, startListening, segMeta, onWordTap, lang = 'en', onOverview, languageToggle, transcriptLanguage, offlineMode, saveOffline, onHub, downloadOriginal, listenOptions, navigate, openAI, notify, children,
 }) {
   const { prefs } = useApp();
   const r = prefs.reading;
@@ -734,7 +733,7 @@ export default function MobileReader({
           onGo={goFromSheet} onDeleteBookmark={onDeleteBookmark} onClose={() => setSheet(null)} />
       )}
       {sheet === 'listen' && (
-        <ListenSheet doc={doc} title={title} narrator={narrator} listen={listen} languageControl={transcriptLanguage} lang={lang}
+        <ListenSheet listenOptions={listenOptions} doc={doc} title={title} narrator={narrator} listen={listen} languageControl={transcriptLanguage} lang={lang}
           onStart={() => startListening(Number(firstVisibleParagraph()?.dataset.p || 0))}
           onContents={() => setSheet('contents')} onClose={() => setSheet(null)}
           onBookmark={toggleBookmark} bookmarked={!!existingBookmark}

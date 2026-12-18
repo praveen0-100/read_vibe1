@@ -10,6 +10,9 @@ import {
 } from '../lib/catalog';
 import { EmptyState, Skeleton } from '../components/ui';
 import DiscoverListen from '../components/audio/DiscoverListen';
+import { initials } from '../lib/format';
+
+const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
 const TABS = [
   { id: 'new', label: 'New', icon: Sparkles },
@@ -86,7 +89,7 @@ function Transcript({ item, docId, onClose }) {
 }
 
 export default function DiscoverPage() {
-  const { notify, notifyError, refreshData } = useApp();
+  const { notify, notifyError, refreshData, user } = useApp();
   const navigate = useNavigate();
   const [tab, setTab] = useState('new');
   const [q, setQ] = useState('');
@@ -198,7 +201,7 @@ export default function DiscoverPage() {
         <div className="dc-info">
           <h3>{it.title}</h3>
           <p>{it.author}</p>
-          <small>{it.meta}</small>
+          {it.meta && <small className="dc-meta"><BookOpen size={12} aria-hidden="true" /> {it.meta}</small>}
         </div>
         <div className="dc-actions">
           {isBook && <button className="dc-btn" onClick={() => readNow(it)} disabled={busy === it.id}><BookOpen size={14} /> {busy === it.id ? 'Opening…' : 'Read now'}</button>}
@@ -217,8 +220,12 @@ export default function DiscoverPage() {
   return (
     <div className="page-shell discover-page">
       <header className="dc-head">
-        <h1>Discover</h1>
-        <p>Free e-books, audiobooks, podcasts and courses — public domain and openly licensed, refreshed live.</p>
+        <div className="dc-hello">
+          {user?.avatar_url ? <img className="dc-avatar" src={user.avatar_url} alt="" referrerPolicy="no-referrer" /> : <span className="dc-avatar" aria-hidden="true">{initials(user?.name)}</span>}
+          <div><small>Hey {user?.name?.split(' ')[0] || 'reader'}</small><strong>{hello()}</strong></div>
+        </div>
+        <h1>Discover the best free books, ever.</h1>
+        <p>E-books, audiobooks, podcasts and courses — public domain and openly licensed, refreshed live.</p>
       </header>
 
       <div className="dc-tabs" role="tablist">
@@ -264,6 +271,8 @@ export default function DiscoverPage() {
           </form>
 
           {tab === 'ebooks' && (
+            <>
+            <p className="dc-caption">Also search for</p>
             <div className="dc-chips" role="group" aria-label="Genres">
               <button className={`dc-chip src ${archive ? '' : 'on'}`} onClick={() => setArchive(false)}>Project Gutenberg</button>
               <button className={`dc-chip src ${archive ? 'on' : ''}`} onClick={() => { setArchive(true); setGenre(null); }}>Internet Archive</button>
@@ -271,6 +280,7 @@ export default function DiscoverPage() {
                 <button key={g.id} className={`dc-chip ${genre === g.id ? 'on' : ''}`} onClick={() => setGenre(genre === g.id ? null : g.id)}>{g.label}</button>
               ))}
             </div>
+            </>
           )}
 
           {state.error && <EmptyState icon={Library} title="Couldn’t load the catalog" description={state.error} action="Try again" onAction={() => run(1)} />}

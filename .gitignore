@@ -24,3 +24,4 @@ backend/data/
 proj_doc/
 screenshots/
 .verify-*.log
+.tmp_dev/

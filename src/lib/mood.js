@@ -1,7 +1,7 @@
 // Moods re-colour the whole app (surfaces, glow, accent) from two hues, so the interface can match how the reader feels.
 // `h` is the hue of the surfaces, `a` the hue of the accent; the stylesheet (styles/studio.css) turns them into the palette.
 // "auto" follows the time of day: gentle in the morning, sharp through the working day, warm in the evening, dim at night.
-import { Coffee, Flower2, Leaf, Moon, Palette, Sunrise, Target, Waves, Zap } from 'lucide-react';
+import { Cherry, Coffee, Droplets, Flame, Flower2, Gem, Leaf, Moon, Mountain, Palette, Snowflake, Sprout, Sun, Sunrise, Sunset, Target, TreePine, Waves, Zap } from 'lucide-react';
 
 export const MOODS = [
   { id: 'auto', label: 'Auto', blurb: 'Follows the time of day', icon: Sunrise },
@@ -12,6 +12,18 @@ export const MOODS = [
   { id: 'energize', label: 'Energise', blurb: 'Bright coral-pink for a lively session', icon: Zap, h: 348, a: 352 },
   { id: 'ocean', label: 'Ocean', blurb: 'Clear blue, unhurried and open', icon: Waves, h: 199, a: 196 },
   { id: 'bloom', label: 'Bloom', blurb: 'Orchid and rose for creative work', icon: Flower2, h: 318, a: 322 },
+  { id: 'forest', label: 'Forest', blurb: 'Deep pine green, quiet and grounded', icon: TreePine, h: 140, a: 142 },
+  { id: 'mint', label: 'Mint', blurb: 'Fresh and light, like a morning walk', icon: Sprout, h: 152, a: 150 },
+  { id: 'lime', label: 'Lime', blurb: 'Sharp citrus green that wakes you up', icon: Droplets, h: 86, a: 84 },
+  { id: 'sunrise', label: 'Sunrise', blurb: 'Golden light for early starts', icon: Sun, h: 42, a: 40 },
+  { id: 'sunset', label: 'Sunset', blurb: 'Burnt orange fading into dusk', icon: Sunset, h: 14, a: 12 },
+  { id: 'ember', label: 'Ember', blurb: 'Glowing red-orange, intense and warm', icon: Flame, h: 6, a: 8 },
+  { id: 'berry', label: 'Berry', blurb: 'Rich wine and raspberry', icon: Cherry, h: 338, a: 342 },
+  { id: 'lavender', label: 'Lavender', blurb: 'Soft violet for slow evenings', icon: Gem, h: 280, a: 284 },
+  { id: 'teal', label: 'Teal', blurb: 'Lagoon green-blue, clear and calm', icon: Droplets, h: 182, a: 178 },
+  { id: 'frost', label: 'Frost', blurb: 'Icy blue-grey, crisp and clean', icon: Snowflake, h: 208, a: 204 },
+  { id: 'slate', label: 'Slate', blurb: 'Neutral stone grey, nothing distracting', icon: Mountain, h: 220, a: 214 },
+  { id: 'mocha', label: 'Mocha', blurb: 'Coffee brown, cosy and low-key', icon: Coffee, h: 20, a: 26 },
   { id: 'night', label: 'Night', blurb: 'Deep violet for late hours', icon: Moon, h: 262, a: 266 },
 ];
 

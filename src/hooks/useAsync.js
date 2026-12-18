@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { peekQuery } from '../api/client';
 
 /**
  * Minimal data-fetching hook: runs `fn` when deps change, exposes loading/error,
  * a `reload()` that keeps stale data visible, and `setData` for optimistic updates.
  */
 export function useQuery(fn, deps = [], { enabled = true, initial = null } = {}) {
-  const [data, setData] = useState(initial);
+  // the first frame shows the last known answer from the device cache (if any); the network refreshes it right after
+  const first = useRef(undefined);
+  if (first.current === undefined) first.current = (enabled && peekQuery(fn)) || null;
+  const [data, setData] = useState(() => (first.current ? first.current.data : initial));
   const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(enabled);
+  const [loading, setLoading] = useState(enabled && !first.current);
   const fnRef = useRef(fn);
   fnRef.current = fn;
   const seq = useRef(0);
-  const hasData = useRef(initial != null);
+  const hasData = useRef(first.current != null || initial != null);
+  const mounted = useRef(false);
 
   const run = useCallback(async () => {
     const id = ++seq.current;
@@ -34,7 +39,14 @@ export function useQuery(fn, deps = [], { enabled = true, initial = null } = {})
   }, []);
 
   useEffect(() => {
-    hasData.current = false; // new inputs → a real load
+    if (!mounted.current) {
+      mounted.current = true; // the first load may already be showing a cached copy
+    } else {
+      // new inputs: show their cached copy straight away if there is one, otherwise this is a real load
+      const p = enabled ? peekQuery(fnRef.current) : null;
+      hasData.current = !!p;
+      if (p) setData(p.data);
+    }
     if (enabled) run();
     else setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps

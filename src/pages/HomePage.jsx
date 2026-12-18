@@ -1,5 +1,6 @@
 // ─── Home dashboard ───────────────────────────────────────────────────────────
 import React from 'react';
+import GettingStarted from '../components/home/GettingStarted';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight, BookOpen, Brain, CircleHelp, Clock3, Flame, Headphones, Highlighter, Map as MapIcon,
@@ -117,6 +118,8 @@ export default function HomePage() {
           </div>
         )}
       </header>
+
+      <GettingStarted onUpload={() => setUploadOpen(true)} />
 
       {docs.error && <ErrorState error={docs.error} onRetry={docs.reload} />}
 

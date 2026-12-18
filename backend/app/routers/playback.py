@@ -83,7 +83,7 @@ def source_artifacts(document_id: str, user: CurrentUser, db: DB):
         artifacts.append({
             "id": b.id, "type": "audiobook", "title": b.title, "language": "source", "status": b.status, "source": source,
             "configuration": {"tone": b.tone, "voice": b.voice, "rate": b.rate, "pitch": b.pitch},
-            "duration_seconds": b.duration_seconds, "chapters": len(b.script or []),
+            "duration_seconds": b.duration_seconds, "chapters": len(b.outline) if b.outline is not None else len(b.script or []),
             "created_at": iso(b.created_at), "artwork": {"kind": "generated", "color": doc.color},
         })
     for d in db.scalars(select(Deck).where(Deck.document_id == doc.id, Deck.owner_id == user.id).order_by(Deck.created_at)):

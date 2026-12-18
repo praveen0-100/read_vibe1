@@ -1,16 +1,20 @@
 // ─── Reader workspace: Reader · Zen · Vibe ───────────────────────────────────
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, AudioLines, BookmarkCheck, Bookmark as BookmarkIcon, BookOpen, ChevronLeft, ChevronRight, CircleHelp,
   Clock3, CloudDownload, Download, Headphones, LayoutGrid, List, Loader2, Moon, MoreHorizontal, Pause, Play, Search, Share2, Maximize, Minimize, Sparkles,
   StickyNote, Trash2, Type, WifiOff, X,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, cachedRead } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useQuery } from '../hooks/useAsync';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { ZenMusic } from '../lib/zenMusic';
+import { AmbientEngine } from '../lib/ambient';
+import ListenOptions from '../components/reader/ListenOptions';
+const AudioStudioPage = React.lazy(() => import('./AudioStudioPage'));
 import { formatMinutes } from '../lib/format';
 import { offline } from '../lib/offline';
 import { READING_FONTS, READING_WIDTHS } from '../lib/prefs';
@@ -35,7 +39,7 @@ import ShareSheet from '../components/reader/ShareSheet';
 import useTouchSelection, { TouchSelectionLayer, isTouchDevice, touchSelectState } from '../hooks/useTouchSelection';
 import ReportSheet from '../components/reader/ReportSheet';
 import { DocSearch, HighlightPopover, ReaderSettings, SelectionToolbar, WordMenu, categoryColor } from '../components/reader/ReaderTools';
-import { VIBE_PRESETS, VibeVisualizer, ZEN_PRESETS, ZenBackdrop } from '../components/reader/Scenes';
+import { VIBE_PRESETS, VibeAurora, ZEN_PRESETS, ZenBackdrop } from '../components/reader/Scenes';
 import VibePanel from '../components/reader/VibePanel';
 import ModeSwitch from '../components/reader/ModeSwitch';
 import BookHub from '../components/reader/BookHub';
@@ -83,11 +87,22 @@ function Reader({ docId }) {
   const getScroller = useMainScroller();
 
   // ─── Document & content ────────────────────────────────────────────────────
-  const [doc, setDoc] = useState(null);
+  // the last copy of this book stored on the device opens it at once; the server's answer refreshes it a moment later
+  const cachedDoc = useRef(undefined);
+  if (cachedDoc.current === undefined) {
+    const c = cachedRead(`/documents/${docId}`);
+    cachedDoc.current = c?.status === 'ready' && c.chapter_count > 0 ? c : null;
+  }
+  const [doc, setDoc] = useState(cachedDoc.current);
   const [loadError, setLoadError] = useState(null);
   const [offlineMode, setOfflineMode] = useState(false);
   const offlinePkg = useRef(null);
-  const [chapterIndex, setChapterIndex] = useState(null);
+  const [chapterIndex, setChapterIndex] = useState(() => {
+    const c = cachedDoc.current;
+    if (!c) return null;
+    const start = params.get('chapter') != null ? Number(params.get('chapter')) : c.current_chapter;
+    return Math.min(Math.max(0, start || 0), c.chapter_count - 1);
+  });
   const [rawChapter, setChapter] = useState(null);
   // the reader's chosen language for this document ('orig' = as written); the page, read-aloud and transcript all follow it
   const langKey = `readvibe.readlang.${docId}`;
@@ -105,13 +120,13 @@ function Reader({ docId }) {
   const chapterCache = useRef(new Map());
   const [highlights, setHighlights] = useState([]);
   const [bookmarks, setBookmarks] = useState([]);
-  const [mode, setModeState] = useState('Reader');
+  const [mode, setModeState] = useState(() => cachedDoc.current?.last_mode || 'Reader');
   // On phones the Reader mode is a paged, book-style view; Zen/Vibe keep the scrolling layout.
   const isMobile = useIsMobile();
   const paged = (isMobile || prefs.reading.pagedDesktop) && mode === 'Reader';
   const pagedRef = useRef(paged);
   pagedRef.current = paged;
-  const pendingScroll = useRef(null); // ratio to restore
+  const pendingScroll = useRef(cachedDoc.current ? (params.get('chapter') != null ? 0 : cachedDoc.current.scroll_ratio) : null); // ratio to restore
   const pendingFind = useRef(params.get('q'));
   const [searchQuery, setSearchQuery] = useState(params.get('q') || '');
   const [view, setView] = useState('reader'); // reader | original | split — original is available for PDFs
@@ -120,20 +135,24 @@ function Reader({ docId }) {
 
   useEffect(() => {
     let cancelled = false;
+    // everything the page needs is asked for at once, not one after another
+    api.documents.highlights(docId).then((h) => !cancelled && setHighlights(h)).catch(() => {});
+    api.documents.bookmarks(docId).then((b) => !cancelled && setBookmarks(b)).catch(() => {});
+    api.documents.open(docId).catch(() => {});
     (async () => {
       try {
         const d = await api.documents.get(docId);
         if (cancelled) return;
-        if (d.status !== 'ready') { setLoadError({ message: d.status === 'processing' ? 'This document is still being processed. It will open as soon as it’s ready.' : d.error || 'This document could not be processed.' }); return; }
+        if (d.status !== 'ready') { setDoc(null); setLoadError({ message: d.status === 'processing' ? 'This document is still being processed. It will open as soon as it’s ready.' : d.error || 'This document could not be processed.' }); return; }
         setDoc(d);
+        if (cachedDoc.current) return; // already open at the stored place; don't yank the page away from the reader
         setModeState(d.last_mode || 'Reader');
         const start = params.get('chapter') != null ? Number(params.get('chapter')) : d.current_chapter;
         pendingScroll.current = params.get('chapter') != null ? 0 : d.scroll_ratio;
         setChapterIndex(Math.min(Math.max(0, start), d.chapter_count - 1));
-        api.documents.open(docId).catch(() => {});
-        api.documents.highlights(docId).then((h) => !cancelled && setHighlights(h)).catch(() => {});
-        api.documents.bookmarks(docId).then((b) => !cancelled && setBookmarks(b)).catch(() => {});
       } catch (err) {
+        if (cancelled) return;
+        if (cachedDoc.current && (err.isNetwork || err.status >= 500)) return; // the stored copy keeps the book readable
         const pkg = await offline.get(docId).catch(() => null);
         if (cancelled) return;
         if (pkg && (err.isNetwork || err.status >= 500)) {
@@ -178,12 +197,14 @@ function Reader({ docId }) {
       .then((ch) => {
         if (cancelled) return;
         setChapter(ch);
-        if (chapterIndex + 1 < doc.chapter_count) fetchChapter(chapterIndex + 1).catch(() => {}); // prefetch
+        // prefetch the neighbours so turning a chapter is instant
+        if (chapterIndex + 1 < doc.chapter_count) fetchChapter(chapterIndex + 1).catch(() => {});
+        if (chapterIndex > 0) fetchChapter(chapterIndex - 1).catch(() => {});
       })
       .catch((err) => !cancelled && notify(err.message, 'error'))
       .finally(() => !cancelled && setChapterLoading(false));
     return () => { cancelled = true; };
-  }, [chapterIndex, doc, fetchChapter, notify]);
+  }, [chapterIndex, doc?.id, doc?.chapter_count, fetchChapter, notify]); // eslint-disable-line
 
   // ─── Scroll position: restore & track ──────────────────────────────────────
   const articleRef = useRef(null);
@@ -309,6 +330,14 @@ function Reader({ docId }) {
     if (mode === 'Zen' && !ambientOn) setAmbientOn(true); // Zen starts its music as soon as it opens
     if (mode !== 'Vibe' && player.playing) player.pause();
   }, [mode]); // eslint-disable-line
+  // Background textures (rain, forest, fire …) and the sleep timer are shared by every mode and the phone player.
+  const textures = useMemo(() => new AmbientEngine(), []);
+  const [mix, setMix] = useState({});
+  const [sleep, setSleep] = useState(0);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [studio, setStudio] = useState(null); // the full Audio Studio in a drawer: { tab }
+  useEffect(() => { if (Object.values(mix).some(Boolean) || textures.layers.size) textures.setMix(mix).catch(() => {}); }, [mix, textures]);
+  useEffect(() => () => textures.dispose(), [textures]);
   const timer = useFocusTimer({ documentId: docId, onPhaseEnd: (phase) => notify(phase === 'focus' ? 'Focus session complete — take a short break.' : 'Break over — back to reading.', 'info') });
 
   // ─── Read aloud ────────────────────────────────────────────────────────────
@@ -338,6 +367,11 @@ function Reader({ docId }) {
   const [overviewLang, setOverviewLang] = useState(null); // null until the user picks one: the dropdown then shows its placeholder
   const openOverview = (code) => { if (code) setOverviewLang(code); setOverviewOpen(true); };
   useEffect(() => { if (overviewOpen) narrator.pause(); }, [overviewOpen, narrator]);
+  useEffect(() => {
+    if (!sleep) return undefined;
+    const t = setTimeout(() => { narrator.pause(); textures.stop(); setMix({}); setSleep(0); notify('Sleep timer ended — playback paused', 'info'); }, sleep * 60000);
+    return () => clearTimeout(t);
+  }, [sleep]); // eslint-disable-line
   useEffect(() => { loadVoices().then((v) => { deviceVoices.current = v; voiceRef.current = pickVoice(v, prefs.audio.voice, prefs.audio.tone); }); }, [prefs.audio.voice, prefs.audio.tone]);
   // language of what's on the page, from its script — drives the voice, the font and the text's lang attribute
   const chapterLang = useMemo(() => detectLanguage(chapter?.content), [chapter]);
@@ -790,6 +824,15 @@ function Reader({ docId }) {
   const isLast = chapterIndex === doc.chapter_count - 1;
   const titleParts = (chapter?.title || meta?.title || '').split(/ · |: /);
 
+  const studioDrawer = studio && createPortal(
+    <div className="studio-drawer-wrap" onMouseDown={(e) => e.target === e.currentTarget && setStudio(null)}>
+      <aside className="studio-drawer" role="dialog" aria-modal="true" aria-label="Audio Studio">
+        <button className="icon-ghost studio-drawer-close" onClick={() => setStudio(null)} aria-label="Close Audio Studio"><X size={18} /></button>
+        <React.Suspense fallback={<PageLoader />}><AudioStudioPage embedded initialTab={studio.tab} docId={docId} /></React.Suspense>
+      </aside>
+    </div>,
+    document.body,
+  );
   const hub = (
     <BookHub open={hubOpen} onClose={() => setHubOpen(false)} doc={doc} chapterIndex={chapterIndex} mode={mode} setMode={setMode}
       listen={listen} narrator={narrator} startListening={startListening} onOverview={() => openOverview()} openAI={openAI}
@@ -833,6 +876,7 @@ function Reader({ docId }) {
         narrator={narrator} listen={listen} startListening={startListening} segMeta={segMeta} onWordTap={onWordTap}
         lang={chapterLang} onOverview={() => openOverview()} languageToggle={langToggle(true)} transcriptLanguage={langToggle(false)}
         offlineMode={offlineMode} saveOffline={saveOffline} onHub={() => setHubOpen(true)}
+        listenOptions={<ListenOptions floating={false} languageControl={langToggle(false)} narrator={narrator} listen={listen} startListening={startListening} nv={nv} chapterLang={chapterLang} mix={mix} setMix={setMix} onOverview={() => { setOptionsOpen(false); openOverview(); }} onStudio={(tab) => { setOptionsOpen(false); setStudio({ tab: typeof tab === 'string' ? tab : 'player' }); }} onGenerate={() => { setOptionsOpen(false); setStudio({ tab: 'generate' }); }} />}
         downloadOriginal={() => api.documents.downloadFile(docId).catch((e) => notify(e.message, 'error'))}
         navigate={navigate} openAI={openAI} notify={notify}
       >
@@ -840,7 +884,6 @@ function Reader({ docId }) {
         {sheets}
         {overviewOpen && <OverviewSheet doc={doc} chapterIndex={chapterIndex} chapterTitle={chapter?.title} sourceLang={sourceLang} initialLang={overviewLang} onClose={() => setOverviewOpen(false)} />}
         <SelectionToolbar pos={selection?.pos} onAction={onSelectionAction} />
-        <TouchSelectionLayer sel={ts} />
         <WordMenu menu={wordMenu} onAction={onWordAction} />
         {hlPop && (
           <HighlightPopover startStyles={!!hlPop.styles} highlight={hlPop.highlight} pos={hlPop.pos} onClose={() => setHlPop(null)} onAction={(a, t) => { if (a === 'lookup') setLookup(t); else if (a === 'copy') copyPassage(t); else if (a === 'share') sharePassage(t); else if (a === 'report') setReport(t); }}
@@ -849,15 +892,16 @@ function Reader({ docId }) {
         )}
         {noteModal}
         {hub}
+        {studioDrawer}
       </MobileReader>
     );
   }
 
   return (
-    <div className={`reader-page mode-${mode.toLowerCase()} paper-${r.paper} ${r.focusLine ? 'focus-line' : ''} ${bv.bookView ? 'bookview' : ''} ${bvChrome ? 'bv-chrome' : ''}`}
+    <div className={`reader-page mode-${mode.toLowerCase()} paper-${r.paper} rs-${r.bookStyle || 'classic'} ${r.focusLine ? 'focus-line' : ''} ${bv.bookView ? 'bookview' : ''} ${bvChrome ? 'bv-chrome' : ''}`}
       onPointerMove={r.ruler ? (e) => setRuler(e.clientY) : undefined}>
       {mode === 'Zen' && <ZenBackdrop palette={zenPreset.palette} />}
-      {mode === 'Vibe' && <VibeVisualizer playing={!!music.playing} getLevels={(n) => player.levels(n)} hue={vibePreset.hue} intensity={prefs.vibe.intensity} />}
+      {mode === 'Vibe' && <VibeAurora playing={!!music.playing} getLevels={(n) => player.levels(n)} hue={vibePreset.hue} intensity={prefs.vibe.intensity} />}
       {r.ruler && ruler != null && <div className="reading-ruler" style={{ top: ruler - 22 }} aria-hidden="true" />}
 
       {translateBanner}
@@ -953,7 +997,6 @@ function Reader({ docId }) {
           {overviewOpen && <OverviewSheet doc={doc} chapterIndex={chapterIndex} chapterTitle={chapter?.title} sourceLang={sourceLang} initialLang={overviewLang} onClose={() => setOverviewOpen(false)} />}
           <SelectionToolbar pos={selection?.pos} onAction={onSelectionAction} />
           <TouchSelectionLayer sel={ts} />
-        <TouchSelectionLayer sel={ts} />
           <WordMenu menu={wordMenu} onAction={onWordAction} />
           {hlPop && (
             <HighlightPopover startStyles={!!hlPop.styles} highlight={hlPop.highlight} pos={hlPop.pos} onClose={() => setHlPop(null)} onAction={(a, t) => { if (a === 'lookup') setLookup(t); else if (a === 'copy') copyPassage(t); else if (a === 'share') sharePassage(t); else if (a === 'report') setReport(t); }}
@@ -993,6 +1036,7 @@ function Reader({ docId }) {
             <button className="icon-ghost sm" onClick={() => goChapter(chapterIndex + 1)} disabled={isLast} aria-label="Next chapter"><ChevronRight size={16} /></button>
             <button className="ai-reader-button" onClick={() => openAI({ documentId: docId, chapterIndex, nonce: Date.now() })}><Sparkles size={14} /> Ask AI</button>
             <OverviewLauncher languages={nv.languages} value={overviewLang} onOpen={openOverview} onPick={openOverview} />
+            <button className={`audio-mini listen-options-btn ${optionsOpen ? 'playing' : ''}`} onClick={() => setOptionsOpen((o) => !o)} aria-label="Listening options: language, tone, textures" aria-expanded={optionsOpen} title="Language, tone, textures"><Headphones size={14} /></button>
             <button className={`audio-mini ${listen.playing ? 'playing' : ''}`} onClick={() => (listen.playing ? narrator.pause() : startListening())} aria-label={listen.playing ? 'Pause read-aloud' : 'Read aloud from here'}>
               {listen.playing ? <Pause size={13} /> : <Play size={13} fill="currentColor" />} {listen.playing ? 'Pause' : 'Listen'}
             </button>
@@ -1048,7 +1092,9 @@ function Reader({ docId }) {
       )}
 
       {noteModal}
+      {optionsOpen && createPortal(<ListenOptions languageControl={langToggle(false)} narrator={narrator} listen={listen} startListening={startListening} nv={nv} chapterLang={chapterLang} mix={mix} setMix={setMix} onOverview={() => { setOptionsOpen(false); openOverview(); }} onStudio={(tab) => { setOptionsOpen(false); setStudio({ tab: typeof tab === 'string' ? tab : 'player' }); }} onGenerate={() => { setOptionsOpen(false); setStudio({ tab: 'generate' }); }} sleep={sleep} setSleep={setSleep} onClose={() => setOptionsOpen(false)} />, document.body)}
       {hub}
+      {studioDrawer}
       {chapterLoading && chapter && <div className="chapter-loading"><Loader2 size={14} className="spin" /> Loading…</div>}
     </div>
   );

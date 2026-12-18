@@ -5,7 +5,7 @@ import {
   BookOpen, Bookmark, Check, ChevronDown, Clock, Download, FastForward, Headphones, ListMusic, ListPlus, Loader2, Pause, Play, Plus,
   Quote, Repeat, Repeat1, Rewind, Shuffle, SkipBack, SkipForward, Smile, Trash2, Users, Volume2, Zap,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, invalidateCache } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useQuery } from '../hooks/useAsync';
 import { formatClock, formatDuration } from '../lib/format';
@@ -177,14 +177,18 @@ function Generate({ initialDoc, onReady }) {
   );
 }
 
-export default function AudioStudioPage() {
-  const [params, setParams] = useSearchParams();
+// `embedded`: the same studio inside the reader's drawer — tabs live in state instead of the URL, so the book stays open.
+export default function AudioStudioPage({ embedded = false, initialTab = 'player', docId = null }) {
+  const [urlParams, setUrlParams] = useSearchParams();
+  const [localTab, setLocalTab] = useState(initialTab);
+  const params = useMemo(() => (embedded ? new URLSearchParams(docId ? { doc: docId } : {}) : urlParams), [embedded, urlParams, docId]);
+  const setParams = (next) => (embedded ? setLocalTab(next.tab) : setUrlParams(next));
   const navigate = useNavigate();
-  const { notify, confirm, dataVersion } = useApp();
+  const { notify, confirm, dataVersion, trackJob } = useApp();
   const books = useQuery(() => api.audio.list(), [dataVersion]);
   const { queue } = useQueue();
   const pb = usePlayback();
-  const tab = params.get('tab') || 'player';
+  const tab = embedded ? localTab : params.get('tab') || 'player';
   const [newPl, setNewPl] = useState({ open: false, seed: null });
   const [openPl, setOpenPl] = useState(null);
   const list = books.data || [];
@@ -215,9 +219,24 @@ export default function AudioStudioPage() {
     } catch (e) { notify(e.message, 'error'); }
   };
   const current = list.find((b) => b.id === bookId);
+  // albums still generating update themselves on the shelf
+  const generating = list.some((b) => b.status === 'processing' || b.status === 'queued');
+  useEffect(() => {
+    if (!generating) return undefined;
+    const t = setInterval(() => { invalidateCache(); books.reload(); }, 5000);
+    return () => clearInterval(t);
+  }, [generating]); // eslint-disable-line
+  const retryAlbum = async (b) => {
+    try {
+      const res = await api.audio.regenerate(b.id);
+      books.setData((l) => l.map((x) => (x.id === b.id ? { ...x, status: 'processing', error: null } : x)));
+      notify(`Rebuilding “${b.title}”…`, 'info');
+      trackJob(res.job_id, () => { invalidateCache(); books.reload(); });
+    } catch (e) { notify(e.message, 'error'); }
+  };
 
   return (
-    <div className="page-shell audio-page">
+    <div className={`page-shell audio-page ${embedded ? 'embedded' : ''}`}>
       <header className="topbar">
         <div>
           <div className="eyebrow">AUDIO STUDIO</div>
@@ -251,7 +270,7 @@ export default function AudioStudioPage() {
       {tab === 'generate' && <Generate initialDoc={params.get('doc')} onReady={(id) => { books.reload(); playAlbum(id, { autoplay: false }); }} />}
       {tab === 'saved' && (books.error ? <ErrorState error={books.error} onRetry={books.reload} /> : !books.data ? <Skeleton h={200} />
         : <AlbumGrid books={list} playingId={bookId} playing={playing} onPlay={(id) => playAlbum(id)} onGenerate={() => setTab('generate')}
-          onDelete={{ remove: removeAlbum, download: (b) => api.audio.downloadScript(b.id).catch((e) => notify(e.message, 'error')) }} onNewPlaylist={openNewPlaylist} />)}
+          onRetry={retryAlbum} onDelete={{ remove: removeAlbum, download: (b) => api.audio.downloadScript(b.id).catch((e) => notify(e.message, 'error')) }} onNewPlaylist={openNewPlaylist} />)}
       {tab === 'playlists' && <PlaylistsView books={list} playingId={bookId} playing={playing} onPlay={(id) => playAlbum(id)} onNewPlaylist={openNewPlaylist} openId={openPl} setOpenId={setOpenPl} />}
       {tab === 'collab' && <CollabStudio onOpenDoc={(id) => navigate(`/read/${id}`)} />}
       {tab === 'player' && <p className="fineprint"><Check size={11} /> Narration uses your device’s speech engine, so it works offline. Shortcuts: Space play/pause · ← back 10s · → forward 30s · Shift+N next album.</p>}

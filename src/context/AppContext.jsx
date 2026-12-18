@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { api, invalidateCache, onUnauthorized, tokenStore } from '../api/client';
 import { loadLocalPrefs, mergePrefs, resolveTheme, saveLocalPrefs, upgradePrefs } from '../lib/prefs';
 import { resolveMood } from '../lib/mood';
+import { resolveSkin } from '../lib/skins';
 import { setNarrationStyle } from '../lib/narrationStyle';
 
 const AppCtx = createContext(null);
@@ -209,6 +210,7 @@ export function AppProvider({ children }) {
     const root = document.documentElement;
     const apply = () => {
       root.dataset.theme = resolveTheme(prefs.theme);
+      root.dataset.skin = resolveSkin(prefs.skin);
       root.dataset.accent = prefs.accent;
       root.dataset.mood = resolveMood(prefs.mood);
       root.dataset.motion = prefs.accessibility.reducedMotion ? 'reduced' : 'full';
@@ -223,7 +225,7 @@ export function AppProvider({ children }) {
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     mq.addEventListener('change', apply);
     return () => { clearInterval(hourly); mq.removeEventListener('change', apply); };
-  }, [prefs.theme, prefs.accent, prefs.mood, prefs.accessibility]);
+  }, [prefs.theme, prefs.skin, prefs.accent, prefs.mood, prefs.accessibility]);
 
   // one stable object between changes: consumers only re-render when something they read really changed
   const value = useMemo(() => ({

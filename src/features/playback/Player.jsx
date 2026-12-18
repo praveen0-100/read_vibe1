@@ -5,7 +5,7 @@ import {
   BookOpen, Bookmark, Check, ChevronDown, Clock, Download, FastForward, Headphones, ListMusic, ListPlus, Loader2, Pause, Play, Plus,
   Quote, Repeat, Repeat1, Rewind, Shuffle, SkipBack, SkipForward, Smile, Trash2, Users, Volume2, X, Zap,
 } from 'lucide-react';
-import { api } from '../../api/client';
+import { api, invalidateCache } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { useQuery } from '../../hooks/useAsync';
 import { formatClock, formatDuration } from '../../lib/format';
@@ -26,6 +26,12 @@ import PowerSeek from '../../components/audio/PowerSeek';
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const SLEEP = [0, 15, 30, 45, 60, -1];
 
+/** Waits for a generating audiobook and opens it the moment it is ready (no reload needed). */
+function StillGenerating({ onReady }) {
+  useEffect(() => { const t = setInterval(() => { invalidateCache(); onReady(); }, 4000); return () => clearInterval(t); }, [onReady]);
+  return <EmptyState icon={Loader2} title="Still generating…" description="This audiobook is being prepared. It will open here as soon as it’s ready." />;
+}
+
 export function useVoices() {
   const [voices, setVoices] = useState([]);
   useEffect(() => { loadVoices().then(setVoices); }, []);
@@ -34,7 +40,7 @@ export function useVoices() {
 
 // ─── Player ───────────────────────────────────────────────────────────────────
 export default function Player({ bookId, slot = null, visible = true, autoplay = false, startChapter = null, single = false, library = [], onNavigate, onOpen, onClose, onNewPlaylist, onPlayingChange, showMini = true }) {
-  const { prefs, setPrefs, notify } = useApp();
+  const { prefs, setPrefs, notify, trackJob } = useApp();
   const { queue, history, shuffle, repeat } = useQueue();
   const { lists } = usePlaylists();
   const voices = useVoices();
@@ -189,10 +195,31 @@ export default function Player({ bookId, slot = null, visible = true, autoplay =
   }, [book.data, st.chapterTitle, st.playing, narrator]);
 
   const shell = (node) => (slot ? createPortal(node, slot) : null);
-  if (book.error) return shell(<ErrorState error={book.error} onRetry={book.reload} />);
+  const skipAhead = () => { const item = queueActions.advanceItem(null); if (item) onNavigate(item.id, { autoplay: true, chapter: item.chapter ?? null, single: item.chapter != null }); return !!item; };
+  const rebuild = async () => {
+    try {
+      const res = await api.audio.regenerate(bookId);
+      notify('Rebuilding this audiobook — it will start when it’s ready', 'info');
+      book.setData((d) => (d ? { ...d, status: 'processing', error: null } : d));
+      trackJob(res.job_id, (j) => { invalidateCache(); if (j.status === 'completed') { book.reload(); notify('Audiobook ready'); } else { book.reload(); notify(j.error || 'It failed again', 'error'); } });
+    } catch (e) { notify(e.message, 'error'); }
+  };
+  if (book.error) {
+    // the album was deleted (or belongs to another account): move on instead of leaving a broken player
+    if (book.error.status === 404) {
+      return shell(<EmptyState icon={Headphones} title="This audiobook no longer exists" description="It may have been deleted. Pick another album, or play the next one in your queue."
+        action={queue.length ? 'Play next in queue' : undefined} onAction={queue.length ? skipAhead : undefined} />);
+    }
+    return shell(<ErrorState error={book.error} onRetry={book.reload} />);
+  }
   if (!book.data) return shell(<PageLoader label="Loading audiobook…" />);
   const b = book.data;
-  if (b.status !== 'ready') return shell(<EmptyState icon={Loader2} title="Still generating…" description="This audiobook is being prepared. You’ll get a notification when it’s ready." />);
+  if (b.status === 'failed') {
+    return shell(<EmptyState icon={Headphones} title="This audiobook couldn’t be generated" description={b.error || 'Something went wrong while preparing it.'}
+      action="Try again" onAction={rebuild} />);
+  }
+  if (b.status !== 'ready') return shell(<StillGenerating onReady={book.reload} />);
+  if (!b.script?.length) return shell(<EmptyState icon={Headphones} title="Nothing to play" description="This audiobook has no narration. Rebuild it from its document." action="Rebuild" onAction={rebuild} />);
   if (!speechSupported) return shell(<ErrorState error={{ message: 'This browser has no speech engine. Try Chrome, Edge or Safari, or download the narration script.' }} />);
 
   const elapsed = narrator.elapsedSeconds;
@@ -261,10 +288,7 @@ export default function Player({ bookId, slot = null, visible = true, autoplay =
             <button onClick={addBookmark} aria-label="Bookmark this moment" title="Bookmark this moment"><Bookmark size={17} /></button>
             <button onClick={() => api.audio.downloadScript(bookId).catch((e) => notify(e.message, 'error'))} aria-label="Download narration script" title="Download narration script"><Download size={17} /></button>
             <Menu label="Add to playlist" align="right" trigger={<span className="player-menu-btn"><ListPlus size={17} /></span>} items={[
-              { label: 'Play next', onClick: () => queueActions.add(b, { next: true }) },
-              { label: 'Add to queue', onClick: () => queueActions.add(b) },
-              '-',
-              ...lists.slice(0, 6).map((l) => ({ label: `Add to “${l.name}”${l.ids.includes(b.id) ? ' ✓' : ''}`, disabled: l.ids.includes(b.id), onClick: () => playlistActions.add(l.id, b.id) })),
+              ...lists.map((l) => ({ label: `Add to “${l.name}”${l.ids.includes(b.id) ? ' ✓' : ''}`, disabled: l.ids.includes(b.id), onClick: () => { playlistActions.add(l.id, b.id); notify(`Added to “${l.name}”`); } })),
               { label: 'New playlist…', onClick: () => onNewPlaylist(b.id) },
             ]} />
           </div>

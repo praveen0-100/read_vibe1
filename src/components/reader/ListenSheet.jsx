@@ -1,6 +1,6 @@
 // Full-screen "now reading aloud" player: cover view and synced-text (lyrics) view.
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Clock, FastForward, Gauge, List, MoreVertical, Mic, Pause, Play, Quote, Rewind, Star } from 'lucide-react';
+import { SlidersHorizontal, ChevronDown, Clock, FastForward, Gauge, List, MoreVertical, Mic, Pause, Play, Quote, Rewind, Star } from 'lucide-react';
 import { TONES } from '../../lib/narrationStyle';
 import { useApp } from '../../context/AppContext';
 import { formatClock } from '../../lib/format';
@@ -12,7 +12,8 @@ import PowerSeek from '../audio/PowerSeek';
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const SLEEP = [0, 15, 30, 60];
 
-export default function ListenSheet({ doc, title, narrator, listen, onStart, onContents, onClose, onBookmark, bookmarked, moreItems = [], languageControl = null, lang }) {
+export default function ListenSheet({ doc, title, narrator, listen, onStart, onContents, onClose, onBookmark, bookmarked, moreItems = [], languageControl = null, lang, listenOptions = null }) {
+  const [opts, setOpts] = useState(false);
   const { prefs, setPrefs, notify } = useApp();
   const [lyrics, setLyrics] = useState(false);
   const [sleep, setSleep] = useState(0);
@@ -101,8 +102,10 @@ export default function ListenSheet({ doc, title, narrator, listen, onStart, onC
           items={TONES.map((t) => ({ label: t.label, checked: t.id === tone.id, onClick: () => changeTone(t.id) }))} />
         <Menu label="Sleep timer" align="up" trigger={<span className={`ls-pill ${sleep ? 'on' : ''}`}><Clock size={16} /> {sleep ? `${sleep}m` : 'Sleep'}</span>}
           items={SLEEP.map((m) => ({ label: m ? `${m} minutes` : 'Off', checked: sleep === m, onClick: () => setSleep(m) }))} />
+        {listenOptions && <button className={`ls-pill ${opts ? 'on' : ''}`} onClick={() => setOpts((o) => !o)} aria-pressed={opts} aria-label="Language, tone and textures"><SlidersHorizontal size={16} /> Sound</button>}
         <button onClick={onContents} aria-label="Contents"><List size={20} /></button>
       </div>
+      {opts && listenOptions && React.cloneElement(listenOptions, { onClose: () => setOpts(false) })}
     </div>
   );
 }

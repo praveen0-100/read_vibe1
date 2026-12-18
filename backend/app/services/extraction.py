@@ -350,9 +350,18 @@ def _read_docx(data) -> ExtractedDocument:
                 lines.append(" | ".join(cells))
     return ExtractedDocument(
         title=(props.title or "").strip() or None,
-        author=(props.author or "").strip() or None,
+        author=clean_author(props.author),
         chapters=split_into_chapters("\n\n".join(lines)),
     )
+
+
+# Generator names that libraries stamp into the author field; they are not a real author.
+_PLACEHOLDER_AUTHORS = {"python-docx", "python docx", "python-pptx", "openpyxl", "unknown", "administrator", "user", "microsoft office user"}
+
+
+def clean_author(value: str | None) -> str | None:
+    name = (value or "").strip()
+    return None if not name or name.lower() in _PLACEHOLDER_AUTHORS else name
 
 
 _A_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"

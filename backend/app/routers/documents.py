@@ -20,7 +20,7 @@ from ..schemas import (
     ReportIn,
     SketchCreate,
 )
-from ..serializers import bookmark_out, document_out, highlight_out, iso, sketch_out
+from ..serializers import bookmark_out, chapter_rows, document_out, highlight_out, iso, sketch_out
 from ..services import cast, covers, provenance, render, extraction, ingest, recommend, storage
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -63,7 +63,8 @@ def list_documents(
     }
     docs = sorted(docs, key=keyfuncs[sort], reverse=sort in ("recent", "progress", "added"))
     audio = _audio_doc_ids(db, user.id)
-    return [document_out(d, with_chapters=False, audio_ready=d.id in audio) for d in docs]
+    rows = chapter_rows(db, [d.id for d in docs])  # one light query instead of every book's full text
+    return [document_out(d, with_chapters=False, audio_ready=d.id in audio, rows=rows[d.id]) for d in docs]
 
 
 @router.get("/recommendations")
@@ -115,7 +116,7 @@ def create_text_document(body: DocumentCreateText, user: CurrentUser, db: DB):
 @router.get("/{document_id}")
 def get_document(document_id: str, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, document_id)
-    return document_out(doc, audio_ready=doc.id in _audio_doc_ids(db, user.id))
+    return document_out(doc, audio_ready=doc.id in _audio_doc_ids(db, user.id), rows=chapter_rows(db, [doc.id])[doc.id])
 
 
 @router.patch("/{document_id}")
@@ -124,7 +125,7 @@ def update_document(document_id: str, body: DocumentUpdate, user: CurrentUser, d
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(doc, field, value)
     db.commit()
-    return document_out(doc)
+    return document_out(doc, rows=chapter_rows(db, [doc.id])[doc.id])
 
 
 @router.delete("/{document_id}", status_code=204)
@@ -155,7 +156,8 @@ def get_chapter(document_id: str, index: int, user: CurrentUser, db: DB):
     ch = db.scalar(select(Chapter).where(Chapter.document_id == doc.id, Chapter.position == index))
     if not ch:
         raise HTTPException(status_code=404, detail="Chapter not found")
-    return {"index": ch.position, "title": ch.title, "content": ch.content, "word_count": ch.word_count, "total": len(doc.chapters),
+    return {"index": ch.position, "title": ch.title, "content": ch.content, "word_count": ch.word_count,
+            "total": db.scalar(select(func.count()).select_from(Chapter).where(Chapter.document_id == doc.id)),
             "page_start": ch.page_start, "page_end": ch.page_end, "paragraph_pages": ch.paragraph_pages}
 
 
@@ -176,9 +178,13 @@ def outline(document_id: str, user: CurrentUser, db: DB):
     """Chapter tree with character offsets into the concatenated text, so a position can be stored as an offset."""
     doc = get_owned_document(db, user, document_id)
     offset, items = 0, []
-    for c in doc.chapters:
-        items.append({"index": c.position, "title": c.title, "level": 1, "start_offset": offset, "chars": len(c.content), "page_start": c.page_start})
-        offset += len(c.content)
+    # lengths are measured by the database, so the chapter text never crosses the wire
+    stmt = (select(Chapter.position, Chapter.title, Chapter.page_start, func.length(Chapter.content).label("chars"))
+            .where(Chapter.document_id == doc.id).order_by(Chapter.position))
+    for c in db.execute(stmt):
+        chars = c.chars or 0
+        items.append({"index": c.position, "title": c.title, "level": 1, "start_offset": offset, "chars": chars, "page_start": c.page_start})
+        offset += chars
     return {"items": items, "total_chars": offset}
 
 
@@ -244,7 +250,7 @@ async def set_cover(document_id: str, user: CurrentUser, db: DB, file: UploadFil
         storage.delete(doc.cover_path)
     doc.cover_path = new_path
     db.commit()
-    return document_out(doc, with_chapters=False)
+    return document_out(doc, with_chapters=False, rows=chapter_rows(db, [doc.id])[doc.id])
 
 
 @router.delete("/{document_id}/cover", status_code=204)

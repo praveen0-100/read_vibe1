@@ -11,7 +11,7 @@ from ..database import SessionLocal
 from ..deps import DB, CurrentUser, get_owned, get_owned_document
 from ..models import Audiobook, CollabProject, Document, Recording
 from ..schemas import AudiobookCreate, AudiobookUpdate, CollabCreate, CollabUpdate, PreviewIn
-from ..serializers import audiobook_out, collab_out, recording_out
+from ..serializers import audiobook_out, collab_out, recording_out, script_outline
 from ..services import idempotency, jobs, narration, storage
 
 router = APIRouter(prefix="/audio", tags=["audio"])
@@ -35,7 +35,10 @@ def preview(body: PreviewIn):
 def list_audiobooks(user: CurrentUser, db: DB):
     books = db.scalars(select(Audiobook).where(Audiobook.owner_id == user.id).order_by(Audiobook.updated_at.desc())).all()
     docs = {d.id: d for d in db.scalars(select(Document).where(Document.owner_id == user.id))}
-    return [audiobook_out(a, doc=docs.get(a.document_id)) for a in books]
+    out = [audiobook_out(a, doc=docs.get(a.document_id)) for a in books]
+    if db.dirty:  # outlines filled in for audiobooks made before they existed: save them so the script is never loaded here again
+        db.commit()
+    return out
 
 
 @router.post("/audiobooks", status_code=status.HTTP_202_ACCEPTED)
@@ -64,29 +67,55 @@ def _create_audiobook(body: AudiobookCreate, user, db) -> dict:
     return {"audiobook": audiobook_out(book), "job_id": job.id}
 
 
+def _mark_failed(book_id: str, reason: str) -> None:
+    with SessionLocal() as s:
+        b = s.get(Audiobook, book_id)
+        if b is not None and b.status != "ready":
+            b.status, b.error = "failed", reason
+            s.commit()
+
+
 def _audiobook_runner(config: dict):
     """Build the job function from its saved settings, so it can be retried or resumed after a restart."""
     book_id, document_id, tone, selected = config["book_id"], config["document_id"], config["tone"], config.get("selected")
 
     def run(ctx: jobs.JobContext) -> dict:
         ctx.update("Extracting text", 10)
-        with SessionLocal() as s:
-            d = s.get(Document, document_id)
-            b = s.get(Audiobook, book_id)
-            chapters = [(c.position, c.title, c.content) for c in d.chapters if selected is None or c.position in selected]
-            ctx.update("Splitting chapters", 30)
-            script, chapter_scripts = [], []
-            total = 0
-            for i, ch in enumerate(chapters):
-                part, secs = narration.build_script([ch], tone)
-                chapter_scripts.extend(part)
-                total += secs
-                ctx.update(f"Generating {tone.lower()} narration · chapter {i + 1} of {len(chapters)}", 30 + 60 * (i + 1) / max(1, len(chapters)))
-            script = chapter_scripts
-            ctx.update("Finalizing", 95)
-            b.script, b.duration_seconds, b.status = script, total, "ready"
-            s.commit()
-            return {"audiobook_id": b.id, "chapters": len(script), "duration_seconds": total}
+        try:
+            with SessionLocal() as s:
+                d = s.get(Document, document_id)
+                b = s.get(Audiobook, book_id)
+                if b is None:
+                    raise RuntimeError("The audiobook was deleted")
+                if d is None:
+                    raise RuntimeError("The source document was deleted")
+                chapters = [(c.position, c.title, c.content) for c in d.chapters if selected is None or c.position in selected]
+                if not chapters:
+                    chapters = [(c.position, c.title, c.content) for c in d.chapters]  # the chosen chapters no longer exist: read them all
+                ctx.update("Splitting chapters", 30)
+                script, total = [], 0
+                for i, ch in enumerate(chapters):
+                    part, secs = narration.build_script([ch], tone)
+                    script.extend(part)
+                    total += secs
+                    ctx.update(f"Generating {tone.lower()} narration · chapter {i + 1} of {len(chapters)}", 30 + 60 * (i + 1) / max(1, len(chapters)))
+                # a chapter with nothing to read aloud (a blank or image-only page) would play as silence: leave it out
+                script = [c for c in script if any(seg.get("kind") == "text" for seg in c["segments"])]
+                total = sum(c["seconds"] for c in script)
+                if not script:
+                    raise RuntimeError("This document has no readable text to narrate (it may be scanned images).")
+                ctx.update("Finalizing", 95)
+                b.script, b.outline, b.duration_seconds, b.status, b.error = script, script_outline(script), total, "ready", None
+                b.position_chapter, b.position_segment = 0, 0
+                s.commit()
+                return {"audiobook_id": b.id, "chapters": len(script), "duration_seconds": total}
+        except jobs.JobCancelled:
+            _mark_failed(book_id, "Cancelled")
+            raise
+        except Exception as exc:
+            # never leave the album spinning on "processing": the player shows why and offers to try again
+            _mark_failed(book_id, str(exc)[:300] or "Generation failed")
+            raise
 
     return run
 
@@ -97,7 +126,27 @@ jobs.register("audiobook", _audiobook_runner)
 @router.get("/audiobooks/{book_id}")
 def get_audiobook(book_id: str, user: CurrentUser, db: DB):
     book = get_owned(db, Audiobook, user, book_id, "Audiobook")
-    return audiobook_out(book, with_script=True, doc=db.get(Document, book.document_id))
+    out = audiobook_out(book, with_script=True, doc=db.get(Document, book.document_id))
+    if db.dirty:
+        db.commit()
+    return out
+
+
+@router.post("/audiobooks/{book_id}/regenerate", status_code=status.HTTP_202_ACCEPTED)
+def regenerate_audiobook(book_id: str, user: CurrentUser, db: DB):
+    """Build a failed (or stuck) audiobook again from its document, keeping its id so queues and playlists still point at it."""
+    book = get_owned(db, Audiobook, user, book_id, "Audiobook")
+    doc = db.get(Document, book.document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="The source document was deleted, so this audiobook can't be rebuilt")
+    if doc.status != "ready":
+        raise HTTPException(status_code=409, detail="The document is still processing")
+    book.status, book.error = "processing", None
+    db.commit()
+    config = {"book_id": book.id, "document_id": doc.id, "tone": book.tone, "selected": None}
+    job = jobs.create_job(db, user.id, "audiobook", f"{book.tone} narration of “{doc.title}”", ref_id=book.id, config=config)
+    jobs.submit(job.id, _audiobook_runner(config))
+    return {"audiobook": audiobook_out(book, doc=doc), "job_id": job.id}
 
 
 @router.patch("/audiobooks/{book_id}")

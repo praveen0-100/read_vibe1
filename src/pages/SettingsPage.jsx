@@ -12,7 +12,8 @@ import { useApp } from '../context/AppContext';
 import { useQuery } from '../hooks/useAsync';
 import { formatBytes, initials, timeAgo } from '../lib/format';
 import { offline } from '../lib/offline';
-import { READING_FONTS } from '../lib/prefs';
+import { READING_FONTS, resolveTheme } from '../lib/prefs';
+import { SKINS, SKIN_GROUPS, resolveSkin } from '../lib/skins';
 import { loadVoices, pickVoice, speak, speechSupported } from '../lib/speech';
 import CompanionSettings from '../components/agent/CompanionSettings';
 import AIEngine from '../components/settings/AIEngine';
@@ -53,6 +54,40 @@ function Section({ title, description, children }) {
   );
 }
 
+function SkinGrid() {
+  const { prefs, setPrefs } = useApp();
+  const dark = resolveTheme(prefs.theme) === 'dark';
+  const current = resolveSkin(prefs.skin);
+  return (
+    <div className="skin-groups">
+      {SKIN_GROUPS.map((g) => {
+        const items = SKINS.filter((s) => s.group === g.id);
+        if (!items.length) return null;
+        return (
+          <div key={g.id} className="skin-group">
+            <h3>{g.label}</h3>
+            <div className="skin-grid">
+              {items.map((s) => {
+                const [bg, surface, accent] = dark ? s.dark : s.light;
+                return (
+                  <button key={s.id} type="button" className={`skin-card ${current === s.id ? 'chosen' : ''}`} aria-pressed={current === s.id}
+                    onClick={() => setPrefs({ skin: s.id })}>
+                    <span className="skin-preview" style={{ background: bg }} aria-hidden="true">
+                      <i style={{ background: surface }} /><b style={{ background: accent }} /><u style={{ background: accent }} />
+                    </span>
+                    <strong>{s.label}{current === s.id && <Check size={13} />}</strong>
+                    <small>{s.blurb}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Appearance() {
   const { prefs, setPrefs } = useApp();
   return (
@@ -61,7 +96,10 @@ function Appearance() {
         <Segmented value={prefs.theme} onChange={(v) => setPrefs({ theme: v })} label="Theme"
           options={[{ value: 'light', label: 'Light', icon: Sun }, { value: 'dark', label: 'Dark', icon: Moon }, { value: 'system', label: 'System', icon: Monitor }]} />
       </Section>
-      <Section title="Mood" description="Pick how the app feels: colours, glow and surfaces all follow. Auto shifts with the time of day.">
+      <Section title="Design style" description="A complete look for the whole app, from colour and type to buttons, cards and navigation. Every style works in light and dark.">
+        <SkinGrid />
+      </Section>
+      <Section title="Mood" description="Pick how the app feels: colours, glow and surfaces all follow. Auto shifts with the time of day. Moods tint the ReadVibe style only.">
         <MoodGrid />
       </Section>
       <Section title="Accent colour" description="Used for buttons, progress and AI actions when the mood is Classic.">

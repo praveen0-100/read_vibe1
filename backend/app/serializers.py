@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .services.extraction import clean_author
 from .models import (
     Audiobook,
     Bookmark,
@@ -49,17 +50,40 @@ def chapter_meta(ch: Chapter) -> dict:
     }
 
 
-def document_out(doc: Document, *, with_chapters: bool = True, audio_ready: bool = False) -> dict:
+def chapter_rows(db, doc_ids) -> dict[str, list]:
+    """Chapter titles and sizes for many documents in ONE query, without the chapter text.
+
+    `doc.chapters` loads every chapter's full content — megabytes for a long book — so lists and headers use this instead."""
+    from sqlalchemy import select
+
+    ids = list(doc_ids)
+    out: dict[str, list] = {i: [] for i in ids}
+    if not ids:
+        return out
+    stmt = (
+        select(Chapter.document_id, Chapter.position, Chapter.title, Chapter.word_count, Chapter.page_start, Chapter.page_end)
+        .where(Chapter.document_id.in_(ids))
+        .order_by(Chapter.document_id, Chapter.position)
+    )
+    for row in db.execute(stmt):
+        out[row.document_id].append(row)
+    return out
+
+
+def document_out(doc: Document, *, with_chapters: bool = True, audio_ready: bool = False, rows: list | None = None) -> dict:
+    """`rows` (from `chapter_rows`) stands in for `doc.chapters`, so the chapter text is never loaded just to describe the book."""
+    if rows is None:
+        rows = doc.chapters
     minutes_total = max(1, round(doc.word_count / WORDS_PER_MINUTE)) if doc.word_count else 0
     minutes_left = round(minutes_total * (1 - doc.progress / 100)) if minutes_total else 0
-    chapters = [chapter_meta(c) for c in doc.chapters] if with_chapters else []
+    chapters = [chapter_meta(c) for c in rows] if with_chapters else []
     current_title = None
-    if doc.chapters and 0 <= doc.current_chapter < len(doc.chapters):
-        current_title = doc.chapters[doc.current_chapter].title
+    if rows and 0 <= doc.current_chapter < len(rows):
+        current_title = rows[doc.current_chapter].title
     return {
         "id": doc.id,
         "title": doc.title,
-        "author": doc.author,
+        "author": clean_author(doc.author) or "Unknown author",
         "type": doc.doc_type,
         "format": doc.file_format,
         "description": doc.description,
@@ -83,7 +107,7 @@ def document_out(doc: Document, *, with_chapters: bool = True, audio_ready: bool
         "last_mode": doc.last_mode,
         "minutes_total": minutes_total,
         "minutes_left": minutes_left,
-        "chapter_count": len(doc.chapters),
+        "chapter_count": len(rows),
         "chapters": chapters,
         "audio_ready": audio_ready,
         "last_opened_at": iso(doc.last_opened_at),
@@ -166,9 +190,19 @@ def job_out(j: Job) -> dict:
     }
 
 
+def script_outline(script: list | None) -> list[dict]:
+    return [{"title": c.get("title"), "seconds": c.get("seconds", 0), "segments": len(c.get("segments", []))} for c in script or []]
+
+
 def audiobook_out(a: Audiobook, *, with_script: bool = False, doc: Document | None = None) -> dict:
-    total_segments = sum(len(c.get("segments", [])) for c in a.script or [])
-    done_segments = sum(len(c.get("segments", [])) for c in (a.script or [])[: a.position_chapter]) + a.position_segment
+    # the outline is kept beside the (deferred) script; rows made before it existed get it filled in once
+    outline = a.outline
+    if outline is None or with_script:
+        outline = script_outline(a.script)
+        if a.outline != outline:
+            a.outline = outline
+    total_segments = sum(c["segments"] for c in outline)
+    done_segments = sum(c["segments"] for c in outline[: a.position_chapter]) + a.position_segment
     data = {
         "id": a.id,
         "document_id": a.document_id,
@@ -176,18 +210,16 @@ def audiobook_out(a: Audiobook, *, with_script: bool = False, doc: Document | No
         "tone": a.tone,
         "voice": a.voice,
         "status": a.status,
+        "error": a.error,
         "rate": a.rate,
         "pitch": a.pitch,
         "duration_seconds": a.duration_seconds,
         "position_chapter": a.position_chapter,
         "position_segment": a.position_segment,
         "listened_seconds": a.listened_seconds,
-        "progress": round(100 * done_segments / total_segments, 1) if total_segments else 0,
+        "progress": min(100.0, round(100 * done_segments / total_segments, 1)) if total_segments else 0,
         "bookmarks": a.bookmarks or [],
-        "chapters": [
-            {"index": i, "title": c.get("title"), "seconds": c.get("seconds", 0), "segments": len(c.get("segments", []))}
-            for i, c in enumerate(a.script or [])
-        ],
+        "chapters": [{"index": i, "title": c["title"], "seconds": c["seconds"], "segments": c["segments"]} for i, c in enumerate(outline)],
         "color": doc.color if doc else "coral",
         "document_has_cover": bool(doc and doc.cover_path),
         "created_at": iso(a.created_at),

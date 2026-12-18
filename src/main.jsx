@@ -29,6 +29,9 @@ import './styles/studio.css'; // moods, ambient light and the finished look
 import './styles/scenes.css'; // the Zen and Vibe backdrops
 import './styles/finish.css'; // last: Zen contrast, the level meter on phones, fit for every screen size
 import './styles/premium.css'; // very last: the premium finishing pass
+import './styles/reader-pro.css'; // the reading page in all three modes: book typography, printed page, calm Zen, glass Vibe
+import './styles/books.css'; // how books are arranged and read (library grid, Discover cards, Clean and Storybook reading styles)
+import './styles/skins.css'; // very last: the design styles chosen in Settings (html[data-skin])
 import { installUiScale } from './lib/uiScale';
 import { warmUp } from './api/client';
 

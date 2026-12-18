@@ -2,6 +2,7 @@
 
 export const DEFAULT_PREFS = {
   theme: 'dark', // dark | light | system
+  skin: 'default', // whole-interface design style, see lib/skins.js
   accent: 'coral', // coral | violet | teal | gold (used by the Classic mood)
   mood: 'auto', // auto | classic | calm | focus | cozy | energize | ocean | bloom | night — see lib/mood.js
   reading: {
@@ -98,7 +99,17 @@ export const READING_FONTS = {
   sans: { label: 'DM Sans', css: "'DM Sans', system-ui, sans-serif" },
   lexend: { label: 'Lexend', css: "'Lexend', system-ui, sans-serif" },
   hyperlegible: { label: 'Hyperlegible', css: "'Atkinson Hyperlegible', system-ui, sans-serif" },
+  baskerville: { label: 'Baskerville', css: "'Libre Baskerville', Georgia, serif" },
+  jakarta: { label: 'Jakarta', css: "'Plus Jakarta Sans', system-ui, sans-serif" },
   dyslexic: { label: 'OpenDyslexic', css: "'OpenDyslexic', 'Lexend', system-ui, sans-serif" },
+};
+
+// One tap re-types the whole page. Clean = airy sans on white (minimal reader); Storybook = cream page, Baskerville serif, drop cap.
+export const READING_STYLES = {
+  encyclopedia: { label: 'Encyclopedia', bookStyle: 'encyclopedia', font: 'sourcesans', fontSize: 17, lineHeight: 1.42, align: 'justify', paragraphSpacing: 1.1 },
+  classic: { label: 'Classic novel', bookStyle: 'classic', font: 'serif', fontSize: 18, lineHeight: 1.75, align: 'left', paragraphSpacing: 1.1 },
+  clean: { label: 'Clean', bookStyle: 'clean', font: 'jakarta', fontSize: 17, lineHeight: 1.62, align: 'justify', paper: 'white', paragraphSpacing: 1.2 },
+  storybook: { label: 'Storybook', bookStyle: 'storybook', font: 'baskerville', fontSize: 18, lineHeight: 1.8, align: 'left', paper: 'paper', paragraphSpacing: 1.3 },
 };
 
 export const READING_WIDTHS = { narrow: '34rem', comfortable: '42rem', wide: '52rem' };

@@ -1,4 +1,5 @@
 import { withStyle } from '../lib/narrationStyle';
+import * as swr from '../lib/swrCache';
 
 // ─── ReadVibe API client ──────────────────────────────────────────────────────
 // Thin, typed-error wrapper around fetch. Every request carries the JWT; a 401
@@ -46,9 +47,14 @@ export const warmUp = () => (warmPromise ||= request('/health', { retry: true })
 
 export const tokenStore = {
   get: () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
-  set: (t) => { try { localStorage.setItem(TOKEN_KEY, t); } catch { /* storage unavailable */ } },
-  clear: () => { invalidateCache(); try { localStorage.removeItem(TOKEN_KEY); } catch { /* storage unavailable */ } },
+  set: (t) => {
+    const before = swr.scopeOf(tokenStore.get());
+    try { localStorage.setItem(TOKEN_KEY, t); } catch { /* storage unavailable */ }
+    if (swr.scopeOf(t) !== before) { invalidateCache(); swr.boot(t); } // another account: its own cache
+  },
+  clear: () => { invalidateCache(); swr.wipe(); swr.boot(null); try { localStorage.removeItem(TOKEN_KEY); } catch { /* storage unavailable */ } },
 };
+swr.boot(tokenStore.get());
 
 function authHeaders(extra = {}) {
   const token = tokenStore.get();
@@ -69,6 +75,7 @@ async function parseError(res) {
 }
 
 export async function request(path, { method = 'GET', body, query, signal, raw = false, retry, headers: extraHeaders } = {}) {
+  if (peeking) return new Peek(false); // a cache peek never touches the network
   const url = new URL(`${API_BASE}${path}`, window.location.origin);
   if (query) Object.entries(query).forEach(([k, v]) => v !== undefined && v !== null && v !== '' && url.searchParams.set(k, v));
   const isForm = body instanceof FormData;
@@ -168,17 +175,56 @@ const NO_CACHE = /^\/(jobs|health|auth|tts|ai|agent)(\/|$|\?)/;
 const reads = new Map(); // key -> { at, promise }
 export const invalidateCache = () => reads.clear();
 
+const clone = (d) => (d && typeof d === 'object' ? structuredClone(d) : d);
+const keyOf = (p, query) => p + JSON.stringify(query || {});
+
+// ─── Cache peeks (stale-while-revalidate) ─────────────────────────────────────
+// useQuery calls its loader once in "peek" mode while rendering: every read answers synchronously from the persistent
+// cache instead of the network, so a page draws its last known data on the very first frame and then refreshes.
+let peeking = false;
+class Peek {
+  constructor(hit, data) { this.hit = hit; this.data = data; }
+  then() { return new Peek(false); } // awaiting a peek never resumes: an async loader simply yields no peek
+  catch() { return this; }
+  finally() { return this; }
+}
+/** Run `fn` against the cache only. Returns { data } when it could be answered from what is stored, else null. */
+export function peekQuery(fn) {
+  if (!swr.ready.done) return null;
+  const realFetch = window.fetch;
+  peeking = true;
+  window.fetch = () => new Promise(() => {}); // loaders that call fetch() themselves must not fire during render
+  try {
+    const r = fn();
+    return r instanceof Peek && r.hit ? { data: r.data } : null;
+  } catch { return null; } finally {
+    peeking = false;
+    window.fetch = realFetch;
+  }
+}
+/** The last stored answer for a read (any age), or undefined. */
+export const cachedRead = (p, query) => swr.peek(keyOf(p, query));
+
 const get = (p, query, opts) => {
   if (opts?.signal || opts?.raw || NO_CACHE.test(p)) return request(p, { query, ...opts });
-  const key = p + JSON.stringify(query || {});
+  const key = keyOf(p, query);
+  if (peeking) { const d = swr.peek(key); return new Peek(d !== undefined, d); }
   const hit = reads.get(key);
-  if (hit && Date.now() - hit.at < READ_TTL) return hit.promise.then((d) => (d && typeof d === 'object' ? structuredClone(d) : d));
+  if (hit && Date.now() - hit.at < READ_TTL) return hit.promise.then(clone);
   const promise = request(p, { query, ...opts });
   reads.set(key, { at: Date.now(), promise });
-  promise.catch(() => reads.delete(key));
-  return promise.then((d) => (d && typeof d === 'object' ? structuredClone(d) : d));
+  promise.then((d) => swr.put(key, d), () => reads.delete(key));
+  return promise.then(clone);
 };
-const write = (method) => (p, body, opts) => { invalidateCache(); return request(p, { method, body, ...opts }); };
+/** Cache-first read for content that rarely changes (chapter text): answer from the device at once, refresh quietly. */
+const getCached = (p, query) => {
+  if (peeking) return get(p, query);
+  const stored = swr.peek(keyOf(p, query));
+  if (stored === undefined) return get(p, query);
+  get(p, query).catch(() => {});
+  return Promise.resolve(stored);
+};
+const write = (method) => (p, body, opts) => { if (peeking) return new Peek(false); invalidateCache(); return request(p, { method, body, ...opts }); };
 
 /** Same request within the same 15 s window => same key, so a double-click or a retry never starts a second generation job. */
 const idempotencyKey = (scope, body) => {
@@ -191,7 +237,7 @@ const postOnce = (scope) => (p, body) => post(p, body, { headers: { 'Idempotency
 const post = write('POST');
 const put = write('PUT');
 const patch = write('PATCH');
-const del = (p) => { invalidateCache(); return request(p, { method: 'DELETE' }); };
+const del = (p) => { if (peeking) return new Peek(false); invalidateCache(); return request(p, { method: 'DELETE' }); };
 
 export const api = {
   health: () => get('/health'),
@@ -233,9 +279,9 @@ export const api = {
     createText: (data) => post('/documents/text', data),
     importCatalog: (data) => post('/catalog/import', data),
     update: (id, data) => patch(`/documents/${id}`, data),
-    remove: (id) => del(`/documents/${id}`),
+    remove: (id) => { if (!peeking) swr.drop(`/documents/${id}`); return del(`/documents/${id}`); },
     open: (id) => post(`/documents/${id}/open`),
-    chapter: (id, index) => get(`/documents/${id}/chapters/${index}`),
+    chapter: (id, index) => getCached(`/documents/${id}/chapters/${index}`),
     package: (id) => get(`/documents/${id}/package`),
     downloadFile: (id) => download(`/documents/${id}/file`),
     render: (id) => get(`/documents/${id}/render`),
@@ -320,6 +366,7 @@ export const api = {
     get: (id) => get(`/audio/audiobooks/${id}`),
     update: (id, data) => patch(`/audio/audiobooks/${id}`, data),
     remove: (id) => del(`/audio/audiobooks/${id}`),
+    regenerate: (id) => post(`/audio/audiobooks/${id}/regenerate`),
     downloadScript: (id) => download(`/audio/audiobooks/${id}/script.txt`),
     collab: {
       list: () => get('/audio/collab'),

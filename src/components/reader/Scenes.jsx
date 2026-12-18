@@ -73,3 +73,34 @@ export function VibeVisualizer({ playing, getLevels, hue = 'cyan', intensity = 7
     </div>
   );
 }
+
+/** Vibe backdrop: a slow aurora of drifting colour glows with flowing wave ribbons. It breathes with the music's level (no bars). */
+export function VibeAurora({ playing, getLevels, hue = 'cyan', intensity = 70 }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    let raf; let smooth = 0;
+    const tick = () => {
+      const lv = getLevels?.(8);
+      const target = lv ? lv.reduce((a, b) => a + b, 0) / lv.length : 0.25;
+      smooth += (target - smooth) * 0.12;
+      el.style.setProperty('--pulse', smooth.toFixed(3));
+      raf = requestAnimationFrame(tick);
+    };
+    if (playing) raf = requestAnimationFrame(tick); else el.style.setProperty('--pulse', '0.12');
+    return () => cancelAnimationFrame(raf);
+  }, [playing, getLevels]);
+  const wave = (d) => [0, 1].map((k) => <svg key={k} viewBox="0 0 1200 200" preserveAspectRatio="none"><path d={d} fill="none" /></svg>); // two copies so the loop is seamless
+  return (
+    <div ref={ref} className={`vibe-equalizer vibe-aurora hue-${hue} ${playing ? 'is-playing' : 'is-paused'}`} aria-hidden="true" style={{ '--vibe-intensity': intensity / 100 }}>
+      <i className="au-glow au-a" /><i className="au-glow au-b" /><i className="au-glow au-c" />
+      <div className="au-waves">
+        <div className="au-wave w1">{wave('M0 100 C150 20 300 180 450 100 S750 20 900 100 S1050 180 1200 100')}</div>
+        <div className="au-wave w2">{wave('M0 110 C150 170 300 30 450 110 S750 190 900 110 S1050 30 1200 110')}</div>
+        <div className="au-wave w3">{wave('M0 90 C200 150 350 40 600 95 S950 150 1200 90')}</div>
+      </div>
+      <div className="au-stars" />
+    </div>
+  );
+}

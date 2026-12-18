@@ -136,4 +136,22 @@ def recover() -> dict:
                 fn = None
         if fn is not None:
             submit(job_id, fn)
-    return {"requeued": requeued, "failed": failed}
+    orphaned = _fail_orphaned_audiobooks()
+    return {"requeued": requeued, "failed": failed, "orphaned_audiobooks": orphaned}
+
+
+def _fail_orphaned_audiobooks() -> int:
+    """Audiobooks left on "processing" with no job still running for them (an older version never marked them when
+    generation failed) are marked failed, so the player offers "Try again" instead of spinning forever."""
+    from ..models import Audiobook  # local import: models imports nothing from here, but keep startup order obvious
+
+    fixed = 0
+    with SessionLocal() as db:
+        live = {j.ref_id for j in db.query(Job).filter(Job.kind == "audiobook", Job.status.in_(["queued", "processing"])).all()}
+        for book in db.query(Audiobook).filter(Audiobook.status.in_(["processing", "queued"])).all():
+            if book.id not in live:
+                book.status, book.error = "failed", "Generation was interrupted. Tap “Try again” to rebuild it."
+                fixed += 1
+        if fixed:
+            db.commit()
+    return fixed

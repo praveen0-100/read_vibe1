@@ -286,3 +286,29 @@ mark.hl.is-pinned { border-bottom: 2px dotted currentColor; }
 .hl-popover { min-width: 290px; }
 .hl-popover .annotate-panel { min-width: 0; }
 .ap-tabs button { white-space: nowrap; padding: 6px 6px; }
+
+/* ─── Vibe backdrop: aurora glows + flowing ribbons (replaces the old equalizer bars) ─── */
+.vibe-aurora { --pulse: .12; }
+.vibe-aurora::before { background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--hue-glow) 22%, transparent), transparent 60%), linear-gradient(180deg, #060a12 0%, #09111c 55%, #05080f 100%); }
+.vibe-aurora::after { background: radial-gradient(ellipse at 50% 50%, transparent 50%, rgba(2, 5, 10, .6) 100%), var(--grain); background-size: auto, 180px; }
+.au-glow { position: absolute; border-radius: 50%; filter: blur(70px); opacity: calc(.28 + .3 * var(--vibe-intensity, .7) + .25 * var(--pulse)); will-change: transform; transform: translate3d(0, 0, 0) scale(calc(1 + var(--pulse) * .35)); }
+.au-a { width: 52vw; height: 52vw; left: -10vw; top: -14vw; background: radial-gradient(circle, var(--hue-a), transparent 68%); animation: au-drift-a 26s ease-in-out infinite alternate; }
+.au-b { width: 46vw; height: 46vw; right: -8vw; top: 12vh; background: radial-gradient(circle, var(--hue-c), transparent 68%); animation: au-drift-b 32s ease-in-out infinite alternate; opacity: calc(.18 + .22 * var(--vibe-intensity, .7) + .2 * var(--pulse)); }
+.au-c { width: 60vw; height: 36vw; left: 20vw; bottom: -16vw; background: radial-gradient(ellipse, var(--hue-glow), transparent 70%); animation: au-drift-c 38s ease-in-out infinite alternate; }
+.vibe-aurora.is-paused .au-glow { animation-play-state: paused; }
+@keyframes au-drift-a { to { transform: translate3d(14vw, 10vh, 0) scale(1.15); } }
+@keyframes au-drift-b { to { transform: translate3d(-12vw, 14vh, 0) scale(1.2); } }
+@keyframes au-drift-c { to { transform: translate3d(-16vw, -8vh, 0) scale(1.1); } }
+.au-waves { position: absolute; left: -10%; right: -10%; bottom: 6%; height: 46%; opacity: calc(.35 + .4 * var(--vibe-intensity, .7)); }
+.au-wave { position: absolute; inset: 0; width: 200%; animation: au-flow 30s linear infinite; }
+.au-wave svg { width: 50%; height: 100%; display: inline-block; }
+.au-wave svg + svg { margin: 0; }
+.au-wave path { stroke-width: 2; vector-effect: non-scaling-stroke; }
+.au-wave.w1 { animation-duration: 34s; transform-origin: 50% 50%; } .au-wave.w1 path { stroke: var(--hue-a); }
+.au-wave.w2 { animation-duration: 46s; animation-direction: reverse; top: 8%; opacity: .7; } .au-wave.w2 path { stroke: var(--hue-c); }
+.au-wave.w3 { animation-duration: 58s; top: 16%; opacity: .5; } .au-wave.w3 path { stroke: var(--hue-b); }
+.vibe-aurora.is-paused .au-wave { animation-play-state: paused; }
+@keyframes au-flow { to { transform: translateX(-50%); } }
+.au-stars { position: absolute; inset: 0; opacity: .5; background-image: radial-gradient(1px 1px at 12% 22%, #fff, transparent), radial-gradient(1px 1px at 34% 62%, #fff, transparent), radial-gradient(1.5px 1.5px at 58% 18%, #fff, transparent), radial-gradient(1px 1px at 76% 48%, #fff, transparent), radial-gradient(1px 1px at 90% 78%, #fff, transparent), radial-gradient(1.5px 1.5px at 22% 86%, #fff, transparent), radial-gradient(1px 1px at 66% 84%, #fff, transparent); animation: au-twinkle 6s ease-in-out infinite alternate; }
+@keyframes au-twinkle { from { opacity: .25; } to { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .au-glow, .au-wave, .au-stars { animation: none; } }

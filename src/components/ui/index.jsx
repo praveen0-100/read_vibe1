@@ -6,6 +6,8 @@ import { useApp } from '../../context/AppContext';
 import { useClickOutside } from '../../hooks/useAsync';
 import { coverSymbol } from '../../lib/format';
 import { useCoverUrl } from '../../lib/covers';
+import Illustration from '../art/Illustration';
+import CoverArt from '../art/CoverArt';
 
 // ─── Toasts ───────────────────────────────────────────────────────────────────
 export function Toasts() {
@@ -160,12 +162,13 @@ export function Spinner({ size = 18, label = 'Loading' }) {
 }
 
 export function PageLoader({ label = 'Loading…' }) {
-  return <div className="page-loader"><Spinner size={26} /><span>{label}</span></div>;
+  return <div className="page-loader"><Illustration scene="loading" size={200} /><div className="page-loader-row"><Spinner size={18} /><span>{label}</span></div></div>;
 }
 
-export function EmptyState({ icon: Icon, emoji, title, description, action, onAction, secondary }) {
+export function EmptyState({ icon: Icon, emoji, title, description, action, onAction, secondary, art = 'empty' }) {
   return (
     <div className="empty-state">
+      {art ? <Illustration scene={art} size={190} className="empty-art" /> : null}
       <div className="empty-icon">{Icon ? <Icon size={26} /> : emoji}</div>
       <h3>{title}</h3>
       {description && <p>{description}</p>}
@@ -180,7 +183,7 @@ export function EmptyState({ icon: Icon, emoji, title, description, action, onAc
 export function ErrorState({ error, onRetry, compact }) {
   return (
     <div className={`error-state ${compact ? 'compact' : ''}`} role="alert">
-      <AlertTriangle size={compact ? 16 : 24} />
+      {compact ? <AlertTriangle size={16} /> : <Illustration scene="error" size={120} className="error-art" />}
       <div>
         <strong>{error?.isNetwork ? 'You’re offline or the server is unreachable' : 'Couldn’t load this'}</strong>
         <p>{error?.message}</p>
@@ -271,6 +274,7 @@ export function Cover({ doc, size = 'md' }) {
     return (
       <div className={`book-cover cover-${doc?.color || 'coral'}`} aria-hidden="true">
         {coverUrl ? <img className="cover-img" src={coverUrl} alt="" draggable={false} /> : <>
+          <CoverArt title={doc?.title} className="cov-art" />
           <div className="cover-symbol">{coverSymbol(doc)}</div>
           <small>{(doc?.title || '').toUpperCase().slice(0, 40)}</small>
           <b>{lastName.toUpperCase()}</b>
@@ -280,7 +284,7 @@ export function Cover({ doc, size = 'md' }) {
   }
   return (
     <div className={`mini-cover mini-cover-${size} cover-${doc?.color || 'coral'}`} aria-hidden="true">
-      {coverUrl ? <img className="cover-img" src={coverUrl} alt="" draggable={false} /> : <span>{coverSymbol(doc)}</span>}
+      {coverUrl ? <img className="cover-img" src={coverUrl} alt="" draggable={false} /> : <><CoverArt title={doc?.title} className="cov-art" /><span>{coverSymbol(doc)}</span></>}
     </div>
   );
 }

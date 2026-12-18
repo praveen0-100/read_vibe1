@@ -13,6 +13,18 @@
 [data-mood='ocean']    { --mh: 199; --ah: 196; }
 [data-mood='bloom']    { --mh: 318; --ah: 322; }
 [data-mood='night']    { --mh: 262; --ah: 266; }
+[data-mood='forest']   { --mh: 140; --ah: 142; }
+[data-mood='mint']     { --mh: 152; --ah: 150; }
+[data-mood='lime']     { --mh: 86;  --ah: 84; }
+[data-mood='sunrise']  { --mh: 42;  --ah: 40; }
+[data-mood='sunset']   { --mh: 14;  --ah: 12; }
+[data-mood='ember']    { --mh: 6;   --ah: 8; }
+[data-mood='berry']    { --mh: 338; --ah: 342; }
+[data-mood='lavender'] { --mh: 280; --ah: 284; }
+[data-mood='teal']     { --mh: 182; --ah: 178; }
+[data-mood='frost']    { --mh: 208; --ah: 204; }
+[data-mood='slate']    { --mh: 220; --ah: 214; }
+[data-mood='mocha']    { --mh: 20;  --ah: 26; }
 
 /* ─── Mood palettes (dark) ───────────────────────────────────────────────── */
 [data-mood]:not([data-mood='classic']) {

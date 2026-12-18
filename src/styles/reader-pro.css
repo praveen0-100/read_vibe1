@@ -1,0 +1,197 @@
+/* ═════════════════════════════════════════════════════════════════════════════
+   Professional reading page — the last word on the reading surface in all three modes.
+   Typography follows book-design practice: a 60–72 character measure, optical sizes for headings, true small caps for
+   labels, hanging quotes, balanced headings, hyphenation, quiet chrome. Every value still comes from the reader's own
+   settings (font, size, line height, width, paragraph spacing, alignment) and the chosen paper.
+     Reader → a printed page on a soft desk.   Zen → one calm column, the tools fade while you read.   Vibe → dark glass, cyan light.
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+/* ─── The page (all modes) ──────────────────────────────────────────────────── */
+html body .reader-page .reading-surface {
+  position: relative;
+  padding: clamp(28px, 5.5vw, 76px) clamp(20px, 6vw, 88px) clamp(20px, 3vw, 36px);
+  border-radius: 14px;
+  color: var(--paper-text);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+html body .reader-page .reading-inner {
+  max-width: min(var(--read-width, 42rem), 72ch);
+  margin-inline: auto;
+}
+
+/* chapter opening: small-caps kicker · display title · byline · ornament */
+html body .reader-page .reading-inner .chapter-label {
+  display: block; text-align: center; margin: 0 0 18px;
+  font: 600 11px/1 var(--font-ui); letter-spacing: .24em; text-transform: uppercase;
+  color: var(--paper-muted); font-variant-numeric: tabular-nums;
+}
+html body .reader-page .reading-inner .chapter-label span { margin: 0 .5em; opacity: .5; }
+html body .reader-page .reading-inner > h2 {
+  margin: 0 auto 16px; max-width: 22ch; text-align: center;
+  font-family: var(--read-font, var(--font-display)); font-weight: 600;
+  font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem); line-height: 1.1; letter-spacing: -.015em;
+  color: var(--paper-text); text-wrap: balance; hyphens: manual; overflow-wrap: normal;
+}
+html body .reader-page .reading-inner > h2 em {
+  display: block; margin-top: .45em; font-style: italic; font-weight: 400;
+  font-size: .5em; letter-spacing: 0; line-height: 1.3; color: var(--paper-muted);
+}
+html body .reader-page .reading-inner .reading-meta {
+  display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 clamp(28px, 4vw, 44px); padding-bottom: clamp(22px, 3vw, 32px);
+  font: 500 12.5px/1.4 var(--font-ui); color: var(--paper-muted);
+  position: relative;
+}
+/* a centred hairline with a small lozenge — the classic chapter-opening ornament */
+html body .reader-page .reading-inner .reading-meta::after {
+  content: ""; position: absolute; left: 50%; bottom: 0; width: 120px; height: 9px; transform: translateX(-50%);
+  background:
+    linear-gradient(var(--paper-line), var(--paper-line)) left 50% / 48px 1px no-repeat,
+    linear-gradient(var(--paper-line), var(--paper-line)) right 50% / 48px 1px no-repeat,
+    linear-gradient(45deg, transparent 38%, var(--paper-accent) 38% 62%, transparent 62%) center / 9px 9px no-repeat;
+  opacity: .9;
+}
+html body .reader-page .reading-meta .meta-settings {
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--paper-line); background: transparent;
+  color: var(--paper-muted); font: 600 11.5px var(--font-ui);
+}
+html body .reader-page .reading-meta .meta-settings:hover { color: var(--paper-text); border-color: var(--paper-muted); }
+
+/* body copy */
+html body .reader-page .reading-surface .article-copy {
+  font-family: var(--read-font, var(--font-reading, Georgia, serif));
+  font-size: var(--read-size, 19px);
+  line-height: var(--read-lh, 1.7);
+  letter-spacing: var(--read-ls, 0);
+  text-align: var(--read-align, left);
+  hyphens: auto; -webkit-hyphens: auto;
+  hanging-punctuation: first allow-end;
+  font-kerning: normal; font-variant-ligatures: common-ligatures; font-feature-settings: "kern", "liga", "onum";
+  color: var(--paper-text);
+}
+html body .reader-page .reading-surface .article-copy p { margin: 0 0 var(--read-gap, 1.05em); orphans: 2; widows: 2; text-wrap: pretty; }
+html body .reader-page .reading-surface .article-copy p.lead { font-size: 1.08em; }
+html body .reader-page .reading-surface .article-copy .in-chapter-heading {
+  margin: 2em 0 .8em; font: 700 .82em/1.3 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--paper-muted); text-align: left;
+}
+html body .reader-page .reading-surface .article-copy blockquote {
+  margin: 1.4em 0; padding: .1em 0 .1em 1.1em; border-left: 2px solid var(--paper-accent);
+  font-style: italic; color: color-mix(in srgb, var(--paper-text) 88%, var(--paper-muted));
+}
+/* drop cap: three lines tall, sits on the baseline grid */
+html body .reader-page .reading-surface .article-copy.with-dropcap > p:first-child::first-letter {
+  float: left; font-family: var(--font-display, var(--read-font)); font-weight: 600;
+  font-size: calc(var(--read-lh, 1.7) * 3em - .2em); line-height: .82; margin: .04em .09em -.05em 0;
+  color: var(--paper-accent);
+}
+html body .reader-page .reading-surface .article-copy p.reading-now {
+  background: color-mix(in srgb, var(--paper-accent) 11%, transparent);
+  box-shadow: -12px 0 0 color-mix(in srgb, var(--paper-accent) 11%, transparent), 12px 0 0 color-mix(in srgb, var(--paper-accent) 11%, transparent);
+  border-radius: 3px;
+}
+html body .reader-page .reading-surface ::selection { background: color-mix(in srgb, var(--paper-accent) 30%, transparent); }
+
+/* chapter end */
+html body .reader-page .reading-inner .chapter-end { margin-top: clamp(36px, 5vw, 60px); padding-top: 28px; border-top: 1px solid var(--paper-line); }
+html body .reader-page .reading-inner .next-chapter {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 14px; width: 100%;
+  padding: 16px 18px; border-radius: 12px; border: 1px solid var(--paper-line); background: transparent; color: var(--paper-text); text-align: left;
+  transition: border-color .2s, background .2s, transform .2s;
+}
+html body .reader-page .reading-inner .next-chapter:hover { border-color: var(--paper-accent); background: color-mix(in srgb, var(--paper-accent) 7%, transparent); transform: translateY(-1px); }
+html body .reader-page .reading-inner .next-chapter small { grid-column: 1; font: 600 10.5px var(--font-ui); letter-spacing: .2em; color: var(--paper-muted); }
+html body .reader-page .reading-inner .next-chapter strong { grid-column: 1; font: 600 1.05rem/1.3 var(--read-font, var(--font-display)); }
+html body .reader-page .reading-inner .next-chapter svg { grid-column: 2; grid-row: 1 / span 2; color: var(--paper-accent); }
+html body .reader-page .reading-inner .chapter-end-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+html body .reader-page .reading-inner .chapter-end-actions .chip { border-color: var(--paper-line); color: var(--paper-muted); background: transparent; }
+html body .reader-page .reading-inner .chapter-end-actions .chip:hover { color: var(--paper-text); border-color: var(--paper-accent); }
+html body .reader-page .reading-inner .finished-note { text-align: center; color: var(--paper-muted); font-style: italic; }
+
+/* running footer: page position like a book's folio */
+html body .reader-page .reading-surface .reader-footer {
+  font: 600 11.5px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--paper-muted);
+  border-top: 1px solid var(--paper-line);
+}
+html body .reader-page .reading-surface .reader-footer .reader-progress { height: 3px; border-radius: 3px; }
+
+/* contents rail: quieter, typographic */
+html body .reader-page .chapter-nav nav button { border-radius: 8px; }
+html body .reader-page .chapter-nav nav button.selected { box-shadow: inset 2px 0 0 var(--mx, var(--accent)); }
+html body .reader-page .chapter-nav .ch-title { line-height: 1.35; }
+
+/* ─── Reader: a printed page ────────────────────────────────────────────────── */
+html body .reader-page.mode-reader .reading-surface {
+  background: var(--paper-bg);
+  border: 1px solid color-mix(in srgb, var(--paper-line) 70%, transparent);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .35) inset,
+    0 1px 2px rgba(0, 0, 0, .12),
+    0 12px 28px -12px rgba(0, 0, 0, .35),
+    0 40px 80px -40px rgba(0, 0, 0, .55);
+}
+/* a faint gutter shadow on the left edge, as where a page meets the spine */
+html body .reader-page.mode-reader .reading-surface::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 28px; border-radius: 14px 0 0 14px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0, 0, 0, .07), transparent);
+}
+html body .reader-page.mode-reader.paper-night .reading-surface::before,
+html body .reader-page.mode-reader.paper-contrast .reading-surface::before { background: linear-gradient(90deg, rgba(0, 0, 0, .3), transparent); }
+
+/* ─── Zen: one calm column ─────────────────────────────────────────────────── */
+html body .reader-page.mode-zen .reading-surface {
+  border: 1px solid rgba(235, 228, 255, .14);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .7);
+  padding-top: clamp(36px, 7vw, 96px);
+}
+html body .reader-page.mode-zen .reading-surface .article-copy { line-height: calc(var(--read-lh, 1.7) + .1); }
+html body .reader-page.mode-zen .reading-inner .reading-meta::after {
+  background:
+    linear-gradient(rgba(235, 228, 255, .35), rgba(235, 228, 255, .35)) left 50% / 48px 1px no-repeat,
+    linear-gradient(rgba(235, 228, 255, .35), rgba(235, 228, 255, .35)) right 50% / 48px 1px no-repeat,
+    linear-gradient(45deg, transparent 38%, #ffd9a8 38% 62%, transparent 62%) center / 9px 9px no-repeat;
+}
+html body .reader-page.mode-zen .reading-inner .chapter-end,
+html body .reader-page.mode-zen .reading-inner .next-chapter,
+html body .reader-page.mode-zen .reading-surface .reader-footer { border-color: rgba(235, 228, 255, .22); }
+html body .reader-page.mode-zen .reading-inner .next-chapter strong { color: #fbfaff; }
+/* the header steps back while reading and returns on hover or keyboard focus */
+@media (hover: hover) and (min-width: 900px) {
+  html body .reader-page.mode-zen > .reader-top { opacity: .28; transition: opacity .5s ease; }
+  html body .reader-page.mode-zen > .reader-top:hover,
+  html body .reader-page.mode-zen > .reader-top:focus-within { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { html body .reader-page.mode-zen > .reader-top { transition: none; } }
+
+/* ─── Vibe: dark glass, cyan light ─────────────────────────────────────────── */
+html body .reader-page.mode-vibe .reading-surface {
+  border: 1px solid rgba(52, 230, 236, .22);
+  box-shadow: 0 0 0 1px rgba(52, 230, 236, .05) inset, 0 30px 90px -30px rgba(0, 0, 0, .85), 0 0 60px -30px rgba(52, 230, 236, .35);
+}
+/* a thin light along the top edge of the glass */
+html body .reader-page.mode-vibe .reading-surface::before {
+  content: ""; position: absolute; left: 12%; right: 12%; top: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(52, 230, 236, .85), transparent);
+}
+html body .reader-page.mode-vibe .reading-inner .chapter-label { color: #7fe9ee; }
+html body .reader-page.mode-vibe .reading-surface .article-copy p.reading-now {
+  background: rgba(52, 230, 236, .1);
+  box-shadow: -12px 0 0 rgba(52, 230, 236, .1), 12px 0 0 rgba(52, 230, 236, .1), -14px 0 0 0 rgba(52, 230, 236, .7);
+}
+
+/* ─── Phones & small windows ───────────────────────────────────────────────── */
+@media (max-width: 680px) {
+  html body .reader-page .reading-surface { padding: 26px clamp(16px, 5vw, 22px) 16px; border-radius: 10px; }
+  html body .reader-page .reading-inner > h2 { font-size: clamp(1.5rem, 6.5vw, 2rem); }
+  html body .reader-page .reading-surface .article-copy { hyphens: auto; text-align: left; }
+  html body .reader-page.mode-reader .reading-surface::before { display: none; }
+}
+
+/* ─── Print: the chapter as a clean page ───────────────────────────────────── */
+@media print {
+  html body .reader-page > .reader-top, html body .reader-page .chapter-nav, html body .reader-page .reader-footer,
+  html body .reader-page .chapter-end-actions, html body .reader-page .zen-rail, html body .reader-page .vibe-rail { display: none !important; }
+  html body .reader-page .reading-surface { box-shadow: none !important; border: 0 !important; background: #fff !important; color: #000 !important; padding: 0 !important; }
+  html body .reader-page .reading-surface::before { display: none; }
+}
