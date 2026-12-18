@@ -10,6 +10,7 @@ import QuickActions from './components/layout/QuickActions';
 import ScrollTop from './components/layout/ScrollTop';
 import { ConfirmDialog, PageLoader, Toasts } from './components/ui';
 import ErrorBoundary from './components/ErrorBoundary';
+import Coach from './components/layout/Coach';
 import LoginPage from './pages/LoginPage';
 import LegalPage from './pages/LegalPage';
 import './styles/app.css';
@@ -181,6 +182,7 @@ function Shell() {
         )}
       </div>
       <PlaybackHost />
+      <Coach />
       <OnFirstOpen open={ai.open}><AIPanel /></OnFirstOpen>
       <OnFirstOpen open={searchOpen}><SearchOverlay /></OnFirstOpen>
       <OnFirstOpen open={uploadOpen}><UploadModal /></OnFirstOpen>

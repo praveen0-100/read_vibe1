@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import TonePicker from '../components/audio/TonePicker';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Accessibility, AudioLines, BookOpen, Check, Database, Download, HardDrive, Keyboard, LogOut, Monitor, Moon, Palette,
+  Accessibility, AudioLines, BookOpen, Check, Database, Download, HardDrive, HelpCircle, Keyboard, LogOut, Monitor, Moon, Palette,
   Play, Server, ShieldCheck, Sparkles, Sun, Trash2, User, Volume2, Zap,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -12,6 +12,7 @@ import { useApp } from '../context/AppContext';
 import { useQuery } from '../hooks/useAsync';
 import { formatBytes, initials, timeAgo } from '../lib/format';
 import { offline } from '../lib/offline';
+import { resetTips } from '../lib/featureGuides';
 import { READING_FONTS, resolveTheme } from '../lib/prefs';
 import { SKINS, SKIN_GROUPS, resolveSkin } from '../lib/skins';
 import { loadVoices, pickVoice, speak, speechSupported } from '../lib/speech';
@@ -394,6 +395,9 @@ function Account() {
         <button className="secondary-button" onClick={() => api.auth.exportData().catch((e) => notify(e.message, 'error'))}><Download size={14} /> Export my data (.zip)</button>
         <button className="secondary-button" onClick={() => { auth.logout(); navigate('/login'); }}><LogOut size={14} /> Sign out</button>
         <button className="secondary-button danger-text" onClick={deleteAccount}><Trash2 size={14} /> Delete account</button>
+      </Section>
+      <Section title="Tips and tour" description="Replay the welcome tour and the first-use guide for every feature.">
+        <button className="secondary-button" onClick={() => { resetTips(user?.id); notify('Tips are back. Open Home to see the tour.'); }}><HelpCircle size={14} /> Show tips again</button>
       </Section>
       <Section title="Service status">
         <div className="status-grid">

@@ -236,6 +236,7 @@ html[data-skin='lavender'][data-skin][data-skin] .doc-card, html[data-skin='lave
 html[data-skin='frost'][data-skin][data-skin] .primary-button { background: #111319; color: #fff; box-shadow: 0 12px 24px -8px rgba(17, 19, 25, .5); }
 html[data-skin='frost'][data-skin][data-skin][data-theme='dark'] .primary-button { background: #fff; color: #111319; }
 html[data-skin='frost'][data-skin][data-skin] .primary-button:hover:not(:disabled) { background: #000; }
+html[data-skin='frost'][data-skin][data-skin][data-theme='dark'] .primary-button:hover:not(:disabled) { background: #e4e6ee; color: #111319; }
 html[data-skin='frost'][data-skin][data-skin] .nav-item.active { background: var(--panel); color: var(--accent); box-shadow: var(--shadow-sm); }
 html[data-skin='frost'][data-skin][data-skin][data-theme='dark'] .nav-item.active { background: var(--panel-3); }
 html[data-skin='frost'][data-skin][data-skin] .mobile-nav .nav-create { background: #111319; color: #fff; border-radius: 18px; }
