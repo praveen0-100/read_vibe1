@@ -3,6 +3,7 @@
 Every provider speaks the OpenAI-compatible ``/chat/completions`` protocol, so any of them can be swapped in:
 
   0. Groq, when READVIBE_GROQ_API_KEY is set: the primary model for everything (a fast small model handles short jobs);
+     then Gemini (free tier), a provider you configure, Claude and ChatGPT, each only when its key is set;
   1. a provider you configure yourself (READVIBE_LLM_BASE_URL / _API_KEY / _MODEL — Groq, OpenRouter, Gemini's
      OpenAI endpoint, a local Ollama, …), tried first when set;
   2. Pollinations and LLM7, two free public endpoints that need no account or key.
@@ -48,6 +49,7 @@ class Provider:
     key: str | None = None
     fast_model: str | None = None  # a smaller, quicker model for short jobs (definitions, meanings)
     json_mode: bool = False  # the provider honours response_format={"type": "json_object"}
+    label: str | None = None  # how the engine badge names it
 
 
 FREE_PROVIDERS = (
@@ -73,11 +75,17 @@ def _providers() -> list[Provider]:
     out: list[Provider] = []
     if s.groq_api_key:
         out.append(Provider("groq", f"{s.groq_base_url.rstrip('/')}/chat/completions", _groq_pick.get(s.groq_model, s.groq_model), s.groq_api_key,
-                            _groq_pick.get(s.groq_fast_model, s.groq_fast_model), True))
+                            _groq_pick.get(s.groq_fast_model, s.groq_fast_model), True, "Groq"))
+    if s.gemini_api_key:
+        out.append(Provider("gemini", f"{s.gemini_base_url.rstrip('/')}/chat/completions", s.gemini_model, s.gemini_api_key, s.gemini_fast_model, True, "Gemini"))
     if s.llm_base_url:
         base = s.llm_base_url.rstrip("/")
         url = base if base.endswith("/chat/completions") else f"{base}/chat/completions"
         out.append(Provider("custom", url, s.llm_model or "gpt-4o-mini", s.llm_api_key))
+    if s.anthropic_api_key and s.claude_text_enabled:
+        out.append(Provider("claude", f"{s.claude_base_url.rstrip('/')}/chat/completions", s.claude_model, s.anthropic_api_key, None, False, "Claude"))
+    if s.openai_api_key and s.openai_text_enabled:
+        out.append(Provider("chatgpt", f"{s.openai_base_url.rstrip('/')}/chat/completions", s.openai_text_model, s.openai_api_key, None, True, "ChatGPT"))
     out.extend(FREE_PROVIDERS)
     return out
 
@@ -88,6 +96,12 @@ def available() -> bool:
 
 def groq_enabled() -> bool:
     return any(p.name == "groq" for p in _providers())
+
+
+def keyed() -> dict[str, bool]:
+    """Which named AI providers have a key configured (no secrets), for the Settings screen."""
+    names = {p.name for p in _providers()}
+    return {n: n in names for n in ("groq", "gemini", "claude", "chatgpt")}
 
 
 def health() -> list[dict]:
@@ -103,8 +117,8 @@ _used = threading.local()  # which provider answered this thread's most recent c
 
 
 def _label(p: Provider, fast: bool = False) -> str:
-    if p.name == "groq":
-        return f"Groq · {p.fast_model if fast and p.fast_model else p.model}"
+    if p.label:
+        return f"{p.label} · {p.fast_model if fast and p.fast_model else p.model}"
     return f"{p.name} ({p.model})" if p.name == "custom" else "Free AI"
 
 
@@ -165,6 +179,9 @@ def _post(p: Provider, system: str, messages: list[dict], max_tokens: int, json_
     headers = {"Content-Type": "application/json"}
     if p.key:
         headers["Authorization"] = f"Bearer {p.key}"
+    if p.name == "claude":
+        headers["x-api-key"] = p.key or ""
+        headers["anthropic-version"] = "2023-06-01"
     body = {
         "model": (p.fast_model if fast and p.fast_model else p.model),
         "messages": [{"role": "system", "content": system}, *messages],
@@ -173,6 +190,13 @@ def _post(p: Provider, system: str, messages: list[dict], max_tokens: int, json_
     }
     if json_mode and p.json_mode:
         body["response_format"] = {"type": "json_object"}
+    if p.name == "pollinations":
+        body.pop("max_tokens", None)  # it answers 400 "invalid model or alias" to any request that sets a token limit
+    if p.name == "chatgpt" and re.match(r"(gpt-5|o\d)", body["model"]):
+        body["max_completion_tokens"] = body.pop("max_tokens")  # newer OpenAI models renamed the limit and fix the temperature
+        body.pop("temperature", None)
+    if p.name == "gemini" and "2.5" in body["model"]:
+        body["reasoning_effort"] = "low"  # Gemini 2.5 thinks by default; keep it short so the reply budget is not eaten
     if p.name == "groq":
         # Groq meters tokens per minute as prompt + requested output, so ask for no more than what still fits in one minute's allowance.
         room = get_settings().groq_tpm_limit - GROQ_TPM_MARGIN - _est_tokens(system, messages)
@@ -303,10 +327,11 @@ def _run(system: str, messages: list[dict], max_tokens: int, accept=None, json_m
                 text, used_fast, used = _attempt(p, system, messages, max_tokens, json_mode, fast, temperature)
                 result = accept(text) if accept else text
             _used.label = _label(used, used_fast)
+            _last_error.pop(p.name, None)  # it works now: do not keep showing yesterday's failure
             return result
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-            last = f"{p.name}: {type(exc).__name__} {exc}"[:200]
             status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+            last = (f"{p.name}: HTTP {status} {exc.response.reason_phrase}" if status else f"{p.name}: {type(exc).__name__} {exc}")[:200]
             if status in (401, 403):
                 last = f"{p.name}: the API key was rejected (HTTP {status}) — check it in backend/.env"
             _last_error[p.name] = last

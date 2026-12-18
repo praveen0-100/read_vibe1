@@ -53,6 +53,19 @@ class Settings(BaseSettings):
     groq_base_url: str = "https://api.groq.com/openai/v1"
     # Groq's free tier allows this many tokens per minute per model (prompt + output); the app sizes prompts and replies to fit. Raise it on a paid tier.
     groq_tpm_limit: int = Field(default=8000, validation_alias=AliasChoices("READVIBE_GROQ_TPM_LIMIT"))
+    # Gemini (Google AI Studio) has a free API tier: a key from https://aistudio.google.com/apikey is all it needs.
+    gemini_api_key: str | None = Field(default=None, validation_alias=AliasChoices("READVIBE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"))
+    gemini_model: str = Field(default="gemini-2.5-flash", validation_alias=AliasChoices("READVIBE_GEMINI_MODEL"))
+    gemini_fast_model: str = Field(default="gemini-2.5-flash-lite", validation_alias=AliasChoices("READVIBE_GEMINI_FAST_MODEL"))
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    # Claude and ChatGPT answer every AI feature too when their key is set (they bill the key's account; there is no free API tier):
+    # Claude reuses READVIBE_ANTHROPIC_API_KEY (the Vibe agent's key), ChatGPT reuses READVIBE_OPENAI_API_KEY (also used for voices).
+    claude_model: str = Field(default="claude-haiku-5-5", validation_alias=AliasChoices("READVIBE_CLAUDE_MODEL"))
+    claude_text_enabled: bool = Field(default=True, validation_alias=AliasChoices("READVIBE_CLAUDE_TEXT"))
+    claude_base_url: str = "https://api.anthropic.com/v1"
+    openai_text_model: str = Field(default="gpt-4o-mini", validation_alias=AliasChoices("READVIBE_OPENAI_TEXT_MODEL"))
+    openai_text_enabled: bool = Field(default=True, validation_alias=AliasChoices("READVIBE_OPENAI_TEXT"))
+    openai_base_url: str = "https://api.openai.com/v1"
     llm_enabled: bool = True
     llm_base_url: str | None = None
     llm_api_key: str | None = None

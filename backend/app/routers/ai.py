@@ -18,7 +18,7 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 
 @router.get("/status")
 def ai_status(_: CurrentUser):
-    return {"provider": llm.configured_name(), "llm": llm.available(), "groq": llm.groq_enabled(), "providers": llm.health()}
+    return {"provider": llm.configured_name(), "llm": llm.available(), "groq": llm.groq_enabled(), "keyed": llm.keyed(), "providers": llm.health()}
 
 
 @router.post("/test")

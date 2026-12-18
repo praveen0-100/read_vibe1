@@ -411,3 +411,75 @@ def test_when_both_groq_models_are_spent_it_waits_once_rather_than_leaving_groq(
     assert llm.complete_text("s", [{"role": "user", "content": "q"}]) == "finally"
     assert calls == ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "openai/gpt-oss-20b"] and slept == [pytest.approx(20.4)]
     assert llm.provider_name().startswith("Groq")
+
+
+def test_named_providers_join_the_chain_in_order(enabled, monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_api_key", "g")
+    monkeypatch.setattr(s, "anthropic_api_key", "a")
+    monkeypatch.setattr(s, "openai_api_key", "o")
+    assert [p.name for p in llm._providers()] == ["gemini", "claude", "chatgpt", "llm7", "pollinations"]
+    assert llm.keyed() == {"groq": False, "gemini": True, "claude": True, "chatgpt": True}
+    assert llm.provider_name() == "Gemini · gemini-2.5-flash"
+    monkeypatch.setattr(s, "claude_text_enabled", False)
+    monkeypatch.setattr(s, "openai_text_enabled", False)
+    assert [p.name for p in llm._providers()] == ["gemini", "llm7", "pollinations"]
+
+
+def test_each_provider_gets_its_own_request_shape(enabled, monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_api_key", "g")
+    monkeypatch.setattr(s, "anthropic_api_key", "a")
+    monkeypatch.setattr(s, "openai_api_key", "o")
+    monkeypatch.setattr(s, "openai_text_model", "gpt-5-mini")
+    seen = {}
+
+    def fake(url, json=None, headers=None, timeout=None):
+        seen[url.split("//")[1].split("/")[0]] = (json, headers)
+        raise httpx.ConnectError("down", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", fake)
+    with pytest.raises(llm.LLMUnavailable):
+        llm.complete_text("s", [{"role": "user", "content": "hi"}])
+    gem, gem_h = seen["generativelanguage.googleapis.com"]
+    assert gem["reasoning_effort"] == "low" and gem_h["Authorization"] == "Bearer g"
+    cl, cl_h = seen["api.anthropic.com"]
+    assert cl_h["x-api-key"] == "a" and cl_h["anthropic-version"] and "response_format" not in cl
+    gpt, _ = seen["api.openai.com"]
+    assert "max_completion_tokens" in gpt and "max_tokens" not in gpt and "temperature" not in gpt
+
+
+def test_a_failing_provider_falls_over_to_the_next(enabled, monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_api_key", "bad")
+
+    def fake(url, json=None, headers=None, timeout=None):
+        req = httpx.Request("POST", url)
+        if "generativelanguage" in url:
+            return httpx.Response(403, json={"error": "key rejected"}, request=req)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "from the free endpoint"}}]}, request=req)
+
+    monkeypatch.setattr(httpx, "post", fake)
+    assert llm.complete_text("s", [{"role": "user", "content": "hi"}]) == "from the free endpoint"
+    assert "rejected" in llm.health()[0]["last_error"]
+    assert llm._down_until["gemini"] > 0
+
+
+def test_pollinations_is_not_sent_a_token_limit_and_errors_clear_on_success(enabled, monkeypatch):
+    sent = {}
+
+    def fake(url, json=None, headers=None, timeout=None):
+        req = httpx.Request("POST", url)
+        sent[url] = json
+        if "llm7" in url:
+            return httpx.Response(429, json={"error": "slow down"}, request=req)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]}, request=req)
+
+    monkeypatch.setattr(httpx, "post", fake)
+    assert llm.complete_text("s", [{"role": "user", "content": "hi"}]) == "ok"
+    assert "max_tokens" not in sent["https://text.pollinations.ai/openai"]
+    assert llm.health()[0]["last_error"] == "llm7: HTTP 429 Too Many Requests"
+    llm._down_until.clear()
+    monkeypatch.setattr(httpx, "post", _reply("fine"))
+    llm.complete_text("s", [{"role": "user", "content": "hi"}])
+    assert llm.health()[0]["last_error"] is None
