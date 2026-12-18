@@ -1,0 +1,144 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Motion: hover effects, slide-up / slide-down entrances, press feedback, sheens and soft glows.
+   Everything here is switched off by the "Reduce motion" setting (html[data-motion='reduced']) and by the OS preference.
+   Imported last, so it only adds transforms, shadows and animations; it never changes layout or colour.
+   ═══════════════════════════════════════════════════════════════════════════ */
+@keyframes mo-up { from { opacity: 0; transform: translate3d(0, 22px, 0); } to { opacity: 1; transform: none; } }
+@keyframes mo-down { from { opacity: 0; transform: translate3d(0, -18px, 0); } to { opacity: 1; transform: none; } }
+@keyframes mo-left { from { opacity: 0; transform: translate3d(-22px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes mo-right { from { opacity: 0; transform: translate3d(22px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes mo-pop { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes mo-sheet-up { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+@keyframes mo-sheen { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(220%) skewX(-18deg); } }
+@keyframes mo-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+@keyframes mo-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+
+@media (prefers-reduced-motion: no-preference) {
+html:not([data-motion='reduced']) .page-shell > header,
+html:not([data-motion='reduced']) .page-shell > .topbar,
+html:not([data-motion='reduced']) .page-shell > .dc-head {animation: mo-down .5s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .page-shell > :not(header):not(.topbar):not(.dc-head) {animation: mo-up .55s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .page-shell > :nth-child(2) {animation-delay: .06s; }
+html:not([data-motion='reduced']) .page-shell > :nth-child(3) {animation-delay: .12s; }
+html:not([data-motion='reduced']) .page-shell > :nth-child(4) {animation-delay: .18s; }
+html:not([data-motion='reduced']) .page-shell > :nth-child(5) {animation-delay: .24s; }
+html:not([data-motion='reduced']) .page-shell > :nth-child(n+6) {animation-delay: .3s; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > * {animation: mo-up .5s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > :nth-child(1) {animation-delay: .04s; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > :nth-child(2) {animation-delay: .08s; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > :nth-child(3) {animation-delay: .12s; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > :nth-child(4) {animation-delay: .16s; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > :nth-child(5) {animation-delay: .2s; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > :nth-child(6) {animation-delay: .24s; }
+html:not([data-motion='reduced']) :is(.library-grid, .dc-grid, .album-grid, .suggestions, .ai-tools, .lo-textures) > :nth-child(n+7) {animation-delay: .28s; }
+html:not([data-motion='reduced']) .sidebar .nav-item {animation: mo-left .45s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .sidebar .nav-item:nth-child(2) {animation-delay: .04s; }
+html:not([data-motion='reduced']) .sidebar .nav-item:nth-child(3) {animation-delay: .08s; }
+html:not([data-motion='reduced']) .sidebar .nav-item:nth-child(4) {animation-delay: .12s; }
+html:not([data-motion='reduced']) .sidebar .nav-item:nth-child(5) {animation-delay: .16s; }
+html:not([data-motion='reduced']) .sidebar .nav-item:nth-child(n+6) {animation-delay: .2s; }
+html:not([data-motion='reduced']) .mobile-header {animation: mo-down .4s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .mobile-nav {animation: mo-sheet-up .45s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .modal {animation: mo-pop .28s var(--ease, ease); }
+html:not([data-motion='reduced']) .menu,
+html:not([data-motion='reduced']) .popover,
+html:not([data-motion='reduced']) .mood-pop,
+html:not([data-motion='reduced']) .notif-panel {animation: mo-pop .2s var(--ease, ease); transform-origin: top center; }
+html:not([data-motion='reduced']) .mood-pop.up,
+html:not([data-motion='reduced']) .menu.up {transform-origin: bottom center; }
+html:not([data-motion='reduced']) .toast {animation: mo-down .35s var(--ease, ease); }
+html:not([data-motion='reduced']) .studio-drawer {animation: mo-right .32s var(--ease, ease); }
+html:not([data-motion='reduced']) .listen-opts.floating {animation: mo-pop .24s var(--ease, ease); }
+html:not([data-motion='reduced']) .chat-bubble.user {animation: mo-right .3s var(--ease, ease); }
+html:not([data-motion='reduced']) .chat-bubble.assistant {animation: mo-left .3s var(--ease, ease); }
+html:not([data-motion='reduced']) .suggested-prompts .prompt-chip {animation: mo-up .4s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .suggested-prompts .prompt-chip:nth-child(2) {animation-delay: .06s; }
+html:not([data-motion='reduced']) .suggested-prompts .prompt-chip:nth-child(3) {animation-delay: .12s; }
+html:not([data-motion='reduced']) .suggested-prompts .prompt-chip:nth-child(4) {animation-delay: .18s; }
+html:not([data-motion='reduced']) :is(.doc-card, .rail-card, .panel-card, .dc-card, .hp-poster, .continue-card, .stat-card, .q-row, .ai-tool-btn, .suggestion-row, .style-chip, .skin-card, .lo-texture, .mood-card) {transition: transform .28s var(--ease, ease), box-shadow .28s var(--ease, ease), border-color .2s, background-color .2s; }
+html:not([data-motion='reduced']) :is(.panel-card, .rail-card, .dc-card, .hp-poster, .continue-card, .stat-card, .skin-card, .mood-card):hover {transform: translateY(-4px); box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--accent) 45%, rgba(0, 0, 0, .55)); }
+html:not([data-motion='reduced']) .ai-tool-btn:hover,
+html:not([data-motion='reduced']) .suggestion-row:hover,
+html:not([data-motion='reduced']) .lo-texture:hover {transform: translateX(3px); }
+html:not([data-motion='reduced']) .style-chip:hover {transform: translateY(-2px) scale(1.03); }
+html:not([data-motion='reduced']) .library-grid .doc-card:hover .mini-cover {transform: translateY(-6px) rotate(-1.2deg) scale(1.03); box-shadow: 0 28px 40px -16px rgba(10, 10, 30, .6); }
+html:not([data-motion='reduced']) .library-grid .doc-card .mini-cover,
+html:not([data-motion='reduced']) .dc-card .dc-cover,
+html:not([data-motion='reduced']) .hp-poster .hp-art,
+html:not([data-motion='reduced']) .cov-art {transition: transform .35s var(--ease, ease), box-shadow .35s var(--ease, ease); }
+html:not([data-motion='reduced']) .dc-card:hover .dc-cover {transform: translateY(-4px) rotate(1.5deg) scale(1.05); }
+html:not([data-motion='reduced']) .hp-poster:hover .hp-art,
+html:not([data-motion='reduced']) .hp-poster:hover .cover-img {transform: scale(1.06); }
+html:not([data-motion='reduced']) .album-art:hover,
+html:not([data-motion='reduced']) .album-card:hover {transform: translateY(-4px); }
+html:not([data-motion='reduced']) :is(.primary-button, .secondary-button, .dc-btn, .chip, .prompt-chip, .lo-chip, .lo-actions button, .lo-hear, .tone-chip, .text-button, .done-btn) {transition: transform .2s var(--ease, ease), box-shadow .2s var(--ease, ease), background-color .2s, color .2s, border-color .2s, filter .2s; }
+html:not([data-motion='reduced']) :is(.primary-button, .secondary-button, .dc-btn, .chip, .prompt-chip, .lo-chip, .lo-actions button, .lo-hear, .tone-chip):hover:not(:disabled) {transform: translateY(-2px); box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--accent) 55%, rgba(0, 0, 0, .5)); }
+html:not([data-motion='reduced']) :is(.primary-button, .secondary-button, .dc-btn, .chip, .prompt-chip, .lo-chip, .tone-chip, .icon-ghost, .nav-item, .mobile-nav a):active:not(:disabled) {transform: scale(.95); transition-duration: .08s; }
+html:not([data-motion='reduced']) .primary-button {position: relative; overflow: hidden; isolation: isolate; }
+html:not([data-motion='reduced']) .primary-button::after {content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent); transform: translateX(-120%) skewX(-18deg); pointer-events: none; z-index: -1; }
+html:not([data-motion='reduced']) .primary-button:hover:not(:disabled)::after {animation: mo-sheen .75s ease; }
+html:not([data-motion='reduced']) .icon-ghost {transition: transform .2s var(--ease, ease), background-color .2s, color .2s; }
+html:not([data-motion='reduced']) .icon-ghost:hover:not(:disabled) {transform: scale(1.12); }
+html:not([data-motion='reduced']) .icon-ghost:hover:not(:disabled) svg {animation: none; }
+html:not([data-motion='reduced']) .quick-actions > button:hover,
+html:not([data-motion='reduced']) .quick-actions .fab:hover {transform: rotate(90deg) scale(1.08); }
+html:not([data-motion='reduced']) .quick-actions > button {transition: transform .3s var(--ease, ease), box-shadow .3s; }
+html:not([data-motion='reduced']) .notif-bell:hover svg,
+html:not([data-motion='reduced']) button[aria-label^='Notifications']:hover svg {animation: mo-wiggle .6s ease; }
+html:not([data-motion='reduced']) .nav-item {transition: background-color .2s, color .2s, transform .22s var(--ease, ease), padding-left .22s var(--ease, ease); }
+html:not([data-motion='reduced']) .nav-item:hover {transform: translateX(4px); }
+html:not([data-motion='reduced']) .nav-item svg {transition: transform .25s var(--ease, ease); }
+html:not([data-motion='reduced']) .nav-item:hover svg {transform: scale(1.18) rotate(-6deg); }
+html:not([data-motion='reduced']) .nav-item.active {animation: mo-ring .9s ease-out 1; }
+html:not([data-motion='reduced']) .mobile-nav a {transition: transform .2s var(--ease, ease), color .2s; }
+html:not([data-motion='reduced']) .mobile-nav a.active svg {animation: mo-pop .35s var(--ease, ease); }
+html:not([data-motion='reduced']) .mobile-nav a:active svg {transform: translateY(-3px) scale(1.15); }
+html:not([data-motion='reduced']) :is(.tabs, .segmented, .dc-tabs, .ai-tabs, .lo-tabs, .library-tabs) button {transition: background-color .22s, color .22s, transform .2s var(--ease, ease), box-shadow .22s; }
+html:not([data-motion='reduced']) :is(.tabs, .segmented, .dc-tabs, .ai-tabs, .lo-tabs, .library-tabs) button:hover:not(.on):not(.active) {transform: translateY(-1px); }
+html:not([data-motion='reduced']) :is(.tabs, .segmented, .dc-tabs, .ai-tabs, .lo-tabs, .library-tabs) button.on,
+html:not([data-motion='reduced']) :is(.tabs, .segmented, .dc-tabs, .ai-tabs, .lo-tabs, .library-tabs) button.active {animation: mo-pop .3s var(--ease, ease); }
+html:not([data-motion='reduced']) .dc-chip:hover {transform: translateY(-2px); }
+html:not([data-motion='reduced']) :is(input, textarea, select):focus-visible {box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); transition: box-shadow .2s; }
+html:not([data-motion='reduced']) .dc-search,
+html:not([data-motion='reduced']) .chat-input,
+html:not([data-motion='reduced']) .sidebar-search,
+html:not([data-motion='reduced']) .search-field {transition: box-shadow .25s, border-color .25s, transform .25s var(--ease, ease); }
+html:not([data-motion='reduced']) .dc-search:focus-within,
+html:not([data-motion='reduced']) .chat-input:focus-within {transform: translateY(-1px); box-shadow: 0 12px 30px -16px color-mix(in srgb, var(--accent) 60%, transparent); }
+html:not([data-motion='reduced']) .progress-fill,
+html:not([data-motion='reduced']) .progress-bar > span {transition: width .6s var(--ease, ease); }
+html:not([data-motion='reduced']) .getting-started {animation: mo-up .6s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .getting-started .gs-step:hover,
+html:not([data-motion='reduced']) .getting-started li:hover {transform: translateX(4px); transition: transform .2s; }
+html:not([data-motion='reduced']) .dc-avatar,
+html:not([data-motion='reduced']) .avatar {transition: transform .3s var(--ease, ease); }
+html:not([data-motion='reduced']) .dc-avatar:hover,
+html:not([data-motion='reduced']) .avatar:hover {transform: scale(1.1) rotate(-4deg); }
+html:not([data-motion='reduced']) .lo-play,
+html:not([data-motion='reduced']) .ls-play,
+html:not([data-motion='reduced']) .mp-play {transition: transform .2s var(--ease, ease), box-shadow .25s; }
+html:not([data-motion='reduced']) .lo-play:hover,
+html:not([data-motion='reduced']) .ls-play:hover,
+html:not([data-motion='reduced']) .mp-play:hover {transform: scale(1.08); box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--accent) 70%, transparent); }
+html:not([data-motion='reduced']) .lo-play:active,
+html:not([data-motion='reduced']) .ls-play:active,
+html:not([data-motion='reduced']) .mp-play:active {transform: scale(.94); }
+html:not([data-motion='reduced']) .playing .eq-bars,
+html:not([data-motion='reduced']) .audio-mini.playing {animation: mo-ring 1.6s ease-out infinite; }
+html:not([data-motion='reduced']) .reading-surface {animation: mo-up .6s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .reader-top {animation: mo-down .45s var(--ease, ease) backwards; }
+html:not([data-motion='reduced']) .reader-footer {animation: mo-sheet-up .5s var(--ease, ease) .1s backwards; }
+html:not([data-motion='reduced']) .chapter-nav nav button {transition: background-color .2s, transform .2s var(--ease, ease); }
+html:not([data-motion='reduced']) .chapter-nav nav button:hover {transform: translateX(4px); }
+html:not([data-motion='reduced']) .reader-actions > button,
+html:not([data-motion='reduced']) .reader-actions .popover-anchor > button,
+html:not([data-motion='reduced']) .mode-switcher button {transition: transform .2s var(--ease, ease), background-color .2s, color .2s; }
+html:not([data-motion='reduced']) .reader-actions > button:hover,
+html:not([data-motion='reduced']) .reader-actions .popover-anchor > button:hover {transform: translateY(-2px); }
+html:not([data-motion='reduced']) .selection-toolbar {animation: mo-pop .2s var(--ease, ease); }
+html:not([data-motion='reduced']) mark[data-hl] {transition: background-color .25s; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 680px) {
+  html:not([data-motion='reduced']) .ai-panel,
+html:not([data-motion='reduced']) .studio-drawer { animation: mo-sheet-up .34s var(--ease, ease); }
+}

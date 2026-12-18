@@ -31,7 +31,8 @@ import './styles/finish.css'; // last: Zen contrast, the level meter on phones, 
 import './styles/premium.css'; // very last: the premium finishing pass
 import './styles/reader-pro.css'; // the reading page in all three modes: book typography, printed page, calm Zen, glass Vibe
 import './styles/books.css'; // how books are arranged and read (library grid, Discover cards, Clean and Storybook reading styles)
-import './styles/skins.css'; // very last: the design styles chosen in Settings (html[data-skin])
+import './styles/skins.css';
+import './styles/motion.css'; // last: hover effects, slide-up and slide-down entrances (off with Reduce motion)
 import { installUiScale } from './lib/uiScale';
 import { warmUp } from './api/client';
 
