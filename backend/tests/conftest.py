@@ -9,6 +9,8 @@ _tmp = tempfile.mkdtemp(prefix="readvibe-test-")
 os.environ["READVIBE_DATABASE_URL"] = f"sqlite:///{Path(_tmp, 'test.db').as_posix()}"
 os.environ["READVIBE_STORAGE_DIR"] = str(Path(_tmp, "storage"))
 os.environ["READVIBE_RESEARCH_ONLINE"] = "false"
+os.environ["READVIBE_REGISTER_IP_PER_HOUR"] = "100000"  # every test shares one client address
+os.environ["READVIBE_LOGIN_IP_FAILURES"] = "100000"
 os.environ["READVIBE_RATE_LIMIT_PER_MINUTE"] = "100000"
 os.environ["READVIBE_AI_RATE_LIMIT_PER_MINUTE"] = "100000"
 os.environ["READVIBE_LLM_ENABLED"] = "false"  # tests never touch the network LLMs

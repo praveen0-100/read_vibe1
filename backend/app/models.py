@@ -40,6 +40,30 @@ class User(TimestampMixin, Base):
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     totp_last_step: Mapped[int] = mapped_column(BigInteger, default=0)
     backup_codes: Mapped[list] = mapped_column(JSON, default=list)
+    # nullable: added after the table existed. None counts as "not verified" / zero.
+    email_verified: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    lockout_level: Mapped[int | None] = mapped_column(Integer, nullable=True)  # grows with repeated lockouts, resets on a good sign-in
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UserSession(Base):
+    """One signed-in device. The refresh token is stored only as a hash; rotating it on every use lets a stolen copy be detected."""
+
+    __tablename__ = "user_sessions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    refresh_hash: Mapped[str] = mapped_column(String(64))
+    prev_refresh_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    agent: Mapped[str] = mapped_column(String(200), default="")
+    method: Mapped[str] = mapped_column(String(20), default="password")
 
 
 class Document(TimestampMixin, Base):
@@ -245,6 +269,8 @@ class ResearchProject(TimestampMixin, Base):
     outline: Mapped[list] = mapped_column(JSON, default=list)
     # key -> {content, status, versions: [{content, created_at, action}]}
     sections: Mapped[dict] = mapped_column(JSON, default=dict)
+    # captured web pages, idea-lab output, integrity history, venue and checklist ticks (nullable: added after the table existed)
+    workspace: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     references: Mapped[list[Reference]] = relationship(
         back_populates="project", cascade="all, delete-orphan", order_by="Reference.relevance.desc()"

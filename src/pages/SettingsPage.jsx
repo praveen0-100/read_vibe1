@@ -345,23 +345,37 @@ function Account() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState({ name: user?.name || '', email: user?.email || '' });
   const [pw, setPw] = useState({ current: '', next: '' });
+  const [proof, setProof] = useState({ password: '', code: '', email: '' }); // re-authentication for sensitive changes
+  const [deleting, setDeleting] = useState(false);
+  const emailChanging = profile.email.trim().toLowerCase() !== (user?.email || '').toLowerCase();
   const health = useQuery(() => api.health(), []);
   const saveProfile = async (e) => {
     e.preventDefault();
-    try { setUser(await api.auth.update(profile)); notify('Profile updated'); } catch (err) { notify(err.message, 'error'); }
+    try {
+      const sensitive = emailChanging ? { current_password: proof.password || undefined, code: proof.code || undefined } : {};
+      setUser(await api.auth.update({ ...profile, ...sensitive }));
+      setProof({ password: '', code: '', email: '' });
+      notify(emailChanging ? 'Email changed. Your other devices were signed out.' : 'Profile updated');
+    } catch (err) { notify(err.message, 'error'); }
   };
   const changePw = async (e) => {
     e.preventDefault();
     try {
-      await api.auth.changePassword(pw.current, pw.next);
+      const r = await api.auth.changePassword(pw.current, pw.next);
       setPw({ current: '', next: '' });
       if (user?.has_password === false) setUser({ ...user, has_password: true });
-      notify(user?.has_password === false ? 'Password set — you can now also sign in with email' : 'Password changed');
+      const out = r?.signed_out_other_devices || 0;
+      notify(user?.has_password === false ? 'Password set — you can now also sign in with email' : `Password changed${out ? `. ${out} other device${out === 1 ? ' was' : 's were'} signed out.` : ''}`);
     } catch (err) { notify(err.message, 'error'); }
   };
   const deleteAccount = async () => {
-    if (!(await confirm({ title: 'Delete your account?', message: 'All documents, notes, audiobooks and research projects will be permanently deleted. This cannot be undone.', confirmLabel: 'Delete account', danger: true }))) return;
-    try { await api.auth.deleteAccount(); await offline.clear().catch(() => {}); auth.logout(); navigate('/login'); } catch (err) { notify(err.message, 'error'); }
+    if (!(await confirm({ title: 'Delete your account?', message: 'All documents, notes, audiobooks and research projects will be permanently deleted. This cannot be undone.', confirmLabel: 'Continue', danger: true }))) return;
+    try {
+      await api.auth.deleteAccount({ password: proof.password, code: proof.code, confirm_email: proof.email });
+      await offline.clear().catch(() => {});
+      auth.logout();
+      navigate('/login');
+    } catch (err) { notify(err.message, 'error'); }
   };
   return (
     <>
@@ -377,7 +391,14 @@ function Account() {
         <form className="stack" onSubmit={saveProfile}>
           <Field label="Name"><input className="input" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} /></Field>
           <Field label="Email"><input className="input" type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} /></Field>
-          <button className="primary-button" disabled={!profile.name.trim()}>Save profile</button>
+          {emailChanging && (
+            <div className="stack">
+              <small className="muted">Changing your email needs your {user?.has_password === false ? 'sign-in' : 'password'} again{user?.two_factor ? ' and a code from your authenticator app' : ''}. Your other devices will be signed out.</small>
+              {user?.has_password !== false && <Field label="Current password"><input className="input" type="password" autoComplete="current-password" value={proof.password} onChange={(e) => setProof({ ...proof, password: e.target.value })} /></Field>}
+              {user?.two_factor && <Field label="Authenticator code"><input className="input" inputMode="numeric" autoComplete="one-time-code" value={proof.code} onChange={(e) => setProof({ ...proof, code: e.target.value })} /></Field>}
+            </div>
+          )}
+          <button className="primary-button" disabled={!profile.name.trim() || (emailChanging && user?.has_password !== false && !proof.password)}>Save profile</button>
         </form>
       </Section>
       <Section title="Password" description={user?.has_password === false ? 'You sign in with Google. Add a password to also sign in with your email.' : undefined}>
@@ -385,8 +406,8 @@ function Account() {
           {user?.has_password !== false && (
             <Field label="Current password"><input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
           )}
-          <Field label="New password" hint="At least 8 characters"><input className="input" type="password" autoComplete="new-password" minLength={8} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
-          <button className="secondary-button" disabled={(user?.has_password !== false && !pw.current) || pw.next.length < 8}>
+          <Field label="New password" hint="At least 10 characters. Changing it signs your other devices out."><input className="input" type="password" autoComplete="new-password" minLength={10} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+          <button className="secondary-button" disabled={(user?.has_password !== false && !pw.current) || pw.next.length < 10}>
             {user?.has_password === false ? 'Set password' : 'Change password'}
           </button>
         </form>
@@ -394,7 +415,20 @@ function Account() {
       <Section title="Your data" description="Download everything ReadVibe stores about you, or delete your account.">
         <button className="secondary-button" onClick={() => api.auth.exportData().catch((e) => notify(e.message, 'error'))}><Download size={14} /> Export my data (.zip)</button>
         <button className="secondary-button" onClick={() => { auth.logout(); navigate('/login'); }}><LogOut size={14} /> Sign out</button>
-        <button className="secondary-button danger-text" onClick={deleteAccount}><Trash2 size={14} /> Delete account</button>
+        {!deleting && <button className="secondary-button danger-text" onClick={() => { setProof({ password: '', code: '', email: '' }); setDeleting(true); }}><Trash2 size={14} /> Delete account</button>}
+        {deleting && (
+          <div className="stack" role="group" aria-label="Confirm account deletion">
+            <small className="muted">To delete your account, confirm it’s you.</small>
+            {user?.has_password !== false
+              ? <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={proof.password} onChange={(e) => setProof({ ...proof, password: e.target.value })} /></Field>
+              : <Field label="Type your email address"><input className="input" type="email" value={proof.email} onChange={(e) => setProof({ ...proof, email: e.target.value })} placeholder={user?.email} /></Field>}
+            {user?.two_factor && <Field label="Authenticator code"><input className="input" inputMode="numeric" autoComplete="one-time-code" value={proof.code} onChange={(e) => setProof({ ...proof, code: e.target.value })} /></Field>}
+            <div>
+              <button className="secondary-button danger-text" disabled={(user?.has_password !== false ? !proof.password : !proof.email) || (user?.two_factor && proof.code.length < 6)} onClick={deleteAccount}><Trash2 size={14} /> Permanently delete</button>{' '}
+              <button className="text-button" onClick={() => setDeleting(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
       </Section>
       <Section title="Tips and tour" description="Replay the welcome tour and the first-use guide for every feature.">
         <button className="secondary-button" onClick={() => { resetTips(user?.id); notify('Tips are back. Open Home to see the tour.'); }}><HelpCircle size={14} /> Show tips again</button>

@@ -1,6 +1,6 @@
 // Security: two-factor authentication (authenticator app + recovery codes) and the account's sign-in history.
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Copy, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, KeyRound, Loader2, Monitor, ShieldCheck } from 'lucide-react';
 import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { useQuery } from '../../hooks/useAsync';
@@ -9,7 +9,9 @@ import { timeAgo } from '../../lib/format';
 const LABEL = {
   login_success: 'Signed in', login_failed: 'Failed sign-in attempt', login_locked: 'Sign-in blocked (too many attempts)', mfa_failed: 'Wrong two-step code',
   mfa_enabled: 'Two-step verification turned on', mfa_disabled: 'Two-step verification turned off', backup_code_used: 'Signed in with a recovery code',
-  password_changed: 'Password changed', google_login: 'Signed in with Google',
+  password_changed: 'Password changed', google_login: 'Signed in with Google', logout: 'Signed out', login_throttled: 'Sign-in paused (too many attempts from one address)',
+  session_revoked: 'A device was signed out', sessions_revoked: 'Other devices were signed out', email_changed: 'Email address changed',
+  session_reuse_detected: 'A copied sign-in was blocked and that device signed out', account_claimed: 'Account taken over by its verified Google owner', password_upgraded: 'Password protection upgraded',
 };
 
 export default function SecuritySettings() {
@@ -22,6 +24,9 @@ export default function SecuritySettings() {
   const [codes, setCodes] = useState(null); // recovery codes, shown once
   const [busy, setBusy] = useState(false);
   const d = info.data;
+  const devices = useQuery(() => api.auth.sessions(), [version]);
+  const list = devices.data?.sessions || [];
+  const others = list.filter((x) => !x.current).length;
 
   const run = async (fn, after) => {
     setBusy(true);
@@ -74,6 +79,23 @@ export default function SecuritySettings() {
       </section>
 
       <section className="settings-section">
+        <h3><Monitor size={16} /> Signed-in devices</h3>
+        <p className="muted">Every browser or device that is signed in to your account. If you see one you don’t recognise, sign it out and change your password.</p>
+        {!devices.data ? <Loader2 size={16} className="spin" /> : (
+          <ul className="sec-events">
+            {list.map((x) => (
+              <li key={x.id}>
+                <strong>{x.device}{x.current ? ' · this device' : ''}</strong>
+                <small>Active {timeAgo(x.last_used_at)}{x.ip ? ` · ${x.ip}` : ''} · signed in {timeAgo(x.created_at)}</small>
+                {!x.current && <button className="text-button" disabled={busy} onClick={() => run(() => api.auth.revokeSession(x.id), () => { notify('Device signed out'); setVersion((v) => v + 1); })}>Sign out</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {others > 0 && <button className="secondary-button" disabled={busy} onClick={() => run(() => api.auth.revokeOtherSessions(), (r) => { notify(`Signed out ${r.revoked} other device${r.revoked === 1 ? '' : 's'}`); setVersion((v) => v + 1); })}>Sign out all other devices</button>}
+      </section>
+
+      <section className="settings-section">
         <h3>Recent security activity</h3>
         {!d ? null : d.events.length === 0 ? <p className="muted">Nothing yet.</p> : (
           <ul className="sec-events">
@@ -85,7 +107,7 @@ export default function SecuritySettings() {
             ))}
           </ul>
         )}
-        <p className="fineprint">After 5 wrong passwords an account is locked for 15 minutes. If you see activity you don’t recognise, change your password.</p>
+        <p className="fineprint">After 5 wrong passwords an account is locked for 15 minutes, and for longer each time it happens again. If you see activity you don’t recognise, change your password.</p>
       </section>
     </div>
   );

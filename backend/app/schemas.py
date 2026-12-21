@@ -24,11 +24,13 @@ class LoginIn(BaseModel):
 class ProfileUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     email: EmailStr | None = None
+    current_password: str | None = Field(default=None, max_length=128)  # needed to change the email
+    code: str | None = Field(default=None, max_length=20)  # two-step code, when that is on
 
 
 class PasswordChange(BaseModel):
     current_password: str
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=1, max_length=128)
 
 
 class PreferencesUpdate(BaseModel):
@@ -297,7 +299,7 @@ class ReferenceUpdate(BaseModel):
 
 
 class SectionAction(BaseModel):
-    action: Literal["generate", "regenerate", "expand", "shorten", "academic", "cite", "simplify"] = "generate"
+    action: Literal["generate", "regenerate", "expand", "shorten", "academic", "cite", "simplify", "natural"] = "generate"
 
 
 class SectionEdit(BaseModel):
@@ -305,12 +307,63 @@ class SectionEdit(BaseModel):
 
 
 class ExportIn(BaseModel):
-    format: Literal["docx", "pdf", "md"] = "docx"
+    format: Literal["docx", "pdf", "md", "tex", "bib", "ris"] = "docx"
 
     @field_validator("format", mode="before")
     @classmethod
     def lower(cls, v: str) -> str:
         return v.lower()
+
+
+class WebSearchIn(BaseModel):
+    query: str = Field(min_length=2, max_length=300)
+    limit: int = Field(default=8, ge=1, le=20)
+
+
+class WebIngestIn(BaseModel):
+    urls: list[str] = Field(default=[], max_length=8)
+    text: str | None = Field(default=None, max_length=120_000)
+    title: str | None = Field(default=None, max_length=300)
+
+
+class IdeaIn(BaseModel):
+    focus: str = Field(default="", max_length=600)
+
+
+class IntegrityIn(BaseModel):
+    sections: list[str] | None = None
+    online: bool = False
+    include_library: bool = False
+    include_pages: bool = True
+
+
+class RewriteIn(BaseModel):
+    sentence: str = Field(min_length=10, max_length=1200)
+    match: str | None = Field(default=None, max_length=1200)
+
+
+class VoiceIn(BaseModel):
+    text: str | None = Field(default=None, max_length=60_000)
+    section: str | None = None
+    level: Literal["light", "standard", "deep"] = "standard"
+    style_notes: str = Field(default="", max_length=400)
+
+
+class WorkspaceIn(BaseModel):
+    venue: str | None = None
+    keywords: list[str] | None = Field(default=None, max_length=12)
+    checks: dict[str, bool] | None = None
+    ai_uses: list[str] | None = None
+    voice_notes: str | None = Field(default=None, max_length=400)
+
+
+class CoverLetterIn(BaseModel):
+    venue_name: str = Field(default="", max_length=200)
+    notes: str = Field(default="", max_length=800)
+
+
+class DoiIn(BaseModel):
+    doi: str = Field(min_length=7, max_length=200)
 
 
 class CastIn(BaseModel):

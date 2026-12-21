@@ -12,7 +12,7 @@ import httpx
 
 from ..config import get_settings
 from ..models import Reference, ResearchProject
-from . import llm, nlp
+from . import llm, nlp, voice
 
 log = logging.getLogger("readvibe.research")
 
@@ -311,6 +311,8 @@ def draft_section(project: ResearchProject, key: str, action: str, source_text: 
     current = ((project.sections or {}).get(key) or {}).get("content", "")
     refs_text, included = _ref_context(project)
     title = SECTION_TITLES[key]
+    if action == "natural":
+        return voice.polish(current, topic=project.topic)[0] if current.strip() else current
     if llm.available():
         instructions = {
             "generate": f"Write the {title} section.",
@@ -323,7 +325,9 @@ def draft_section(project: ResearchProject, key: str, action: str, source_text: 
         }[action]
         prompt = (
             f"Research topic: {project.topic}\nPaper title: {project.title}\nTone: {project.tone}. Depth: {project.depth}.\n"
-            f"{instructions}\nReturn only the section body text (no heading), in paragraphs.\n\n"
+            f"{instructions}\nReturn only the section body text (no heading), in paragraphs.\n"
+            "Write like a careful human researcher: concrete verbs, varied sentence length, no stock phrases (delve, tapestry, "
+            "plays a crucial role, it is important to note) and no connective at the front of every sentence.\n\n"
             f"<references>\n{refs_text or 'No references selected.'}\n</references>\n"
             + (f"<uploaded_sources>\n{source_text[:12000]}\n</uploaded_sources>\n" if source_text else "")
             + (f"<current_draft>\n{current}\n</current_draft>" if current and action not in ("generate",) else "")

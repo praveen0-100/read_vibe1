@@ -2,22 +2,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, BookOpen, Check, CheckCircle2, Copy, ExternalLink, FileDown, FileText, Filter, History,
-  Info, ListTree, Loader2, Minus, PenLine, Plus, Quote, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, Unlock, X,
+  AlertTriangle, ArrowLeft, BookOpen, Check, CheckCircle2, Copy, ExternalLink, Feather, FileDown, Filter, History,
+  Info, Layers, Lightbulb, ListTree, Loader2, Minus, PenLine, Plus, Quote, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, Unlock, X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useDebounce, useQuery } from '../hooks/useAsync';
 import { timeAgo } from '../lib/format';
 import { EmptyState, ErrorState, Field, Modal, PageLoader, ProgressBar, Segmented, Spinner } from '../components/ui';
+import IdeaLab from '../components/research/IdeaLab';
+import WebCapture from '../components/research/WebCapture';
+import Insights from '../components/research/Insights';
+import VoicePanel from '../components/research/VoicePanel';
+import Integrity from '../components/research/Integrity';
+import Publish from '../components/research/Publish';
 
 const STEPS = [
+  { id: 'ideas', label: 'Idea Lab', icon: Lightbulb },
   { id: 'sources', label: 'Sources', icon: Search },
+  { id: 'insights', label: 'Insights', icon: Layers },
   { id: 'outline', label: 'Outline', icon: ListTree },
   { id: 'draft', label: 'Draft', icon: PenLine },
   { id: 'citations', label: 'Citations', icon: Quote },
-  { id: 'review', label: 'Review', icon: ShieldCheck },
-  { id: 'export', label: 'Export', icon: FileDown },
+  { id: 'review', label: 'Integrity', icon: ShieldCheck },
+  { id: 'export', label: 'Publish', icon: FileDown },
 ];
 const SECTIONS = [
   ['abstract', 'Abstract'], ['introduction', 'Introduction'], ['literature_review', 'Literature Review'],
@@ -88,6 +96,16 @@ function ResultCard({ r, selected, onToggle, onAdd }) {
 }
 
 function Sources({ project, onUpdate, autoDiscover }) {
+  const [tab, setTab] = useState('academic');
+  return (
+    <div className="sources-wrap">
+      <Segmented value={tab} onChange={setTab} label="Source type" options={[{ value: 'academic', label: 'Academic databases' }, { value: 'web', label: 'Web capture' }]} />
+      {tab === 'academic' ? <AcademicSources project={project} onUpdate={onUpdate} autoDiscover={autoDiscover} /> : <WebCapture project={project} onUpdate={onUpdate} />}
+    </div>
+  );
+}
+
+function AcademicSources({ project, onUpdate, autoDiscover }) {
   const { notify, confirm } = useApp();
   const [query, setQuery] = useState(project.topic);
   const [res, setRes] = useState(null);
@@ -219,6 +237,8 @@ function Outline({ project, onUpdate, goDraft }) {
 }
 
 // ─── Draft editor ─────────────────────────────────────────────────────────────
+function p0Has(p) { return !!p && (p.references?.length > 0 || Object.values(p.sections || {}).some((x) => x.content?.trim())); }
+
 function Draft({ project, onUpdate, initialSection }) {
   const { notify } = useApp();
   const [key, setKeyState] = useState(initialSection || 'abstract');
@@ -227,6 +247,7 @@ function Draft({ project, onUpdate, initialSection }) {
   const [busy, setBusy] = useState(null);
   const [saveState, setSaveState] = useState('saved');
   const [showVersions, setShowVersions] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const ref = useRef(null);
   const draftState = useMemo(() => ({ key, text }), [key, text]);
   const debounced = useDebounce(draftState, 900);
@@ -298,6 +319,7 @@ function Draft({ project, onUpdate, initialSection }) {
             {busy === a.id ? <Loader2 size={12} className="spin" /> : <a.icon size={12} />} {a.label}
           </button>
         ))}
+        <button className={`chip ${voiceOpen ? 'on' : ''}`} onClick={() => setVoiceOpen((o) => !o)} aria-pressed={voiceOpen}><Feather size={12} /> Natural voice</button>
         <span className="grow" />
         {section.versions?.length > 0 && <button className="chip" onClick={() => setShowVersions((s) => !s)}><History size={12} /> {section.versions.length} versions</button>}
       </div>
@@ -314,6 +336,10 @@ function Draft({ project, onUpdate, initialSection }) {
       )}
       <textarea ref={ref} className="input draft-text" value={text} onChange={(e) => { setText(e.target.value); setSaveState('dirty'); }}
         placeholder={`Write your ${SECTIONS.find(([k]) => k === key)[1].toLowerCase()} here, or press Generate to draft it from your sources.`} aria-label={`${key} text`} disabled={!!busy} />
+      {voiceOpen && (
+        <VoicePanel project={project} sectionKey={key} text={text} saved={saveState === 'saved'} onClose={() => setVoiceOpen(false)}
+          onApply={(t) => { setText(t); persist(key, t); }} />
+      )}
       <div className="editor-foot">
         <span>{words} words</span>
         <span className={`save-state ${saveState}`}>{saveState === 'saving' ? 'Saving…' : saveState === 'dirty' ? 'Unsaved changes' : saveState === 'error' ? 'Save failed — check connection' : 'All changes saved'}</span>
@@ -400,49 +426,13 @@ function Review({ project, goDraft }) {
   );
 }
 
-// ─── Export ───────────────────────────────────────────────────────────────────
-function Export({ project, onUpdate }) {
-  const { notify } = useApp();
-  const [busy, setBusy] = useState(null);
-  const filled = SECTIONS.filter(([k]) => project.sections[k]?.content?.trim()).length;
-  const go = async (fmt) => {
-    setBusy(fmt);
-    try {
-      await api.research.export(project.id, fmt);
-      notify(`Exported as ${fmt.toUpperCase()}`);
-      if (project.status !== 'complete' && filled === SECTIONS.length) {
-        onUpdate({ ...project, status: 'review' });
-        api.research.update(project.id, { status: 'review' }).catch(() => {});
-      }
-    } catch (err) { notify(err.message, 'error'); } finally { setBusy(null); }
-  };
-  return (
-    <div className="export-step">
-      <p className="muted">{filled} of {SECTIONS.length} sections drafted · {project.references.filter((r) => r.included).length} references in {project.citation_style} style.</p>
-      <div className="export-cards">
-        {[
-          ['docx', 'Word document', 'Editable, formatted with headings and a hanging-indent bibliography'],
-          ['pdf', 'PDF', 'Print-ready, justified academic layout'],
-          ['md', 'Markdown', 'Plain text for Git, Notion or Obsidian'],
-        ].map(([fmt, label, desc]) => (
-          <button key={fmt} className="export-card" onClick={() => go(fmt)} disabled={!!busy || filled === 0}>
-            {busy === fmt ? <Loader2 size={22} className="spin" /> : <FileText size={22} />}
-            <strong>{label}</strong><small>{desc}</small><span className="format-badge">.{fmt}</span>
-          </button>
-        ))}
-      </div>
-      {filled === 0 && <p className="warning-line"><AlertTriangle size={13} /> Draft at least one section before exporting.</p>}
-    </div>
-  );
-}
-
 export default function ResearchProjectPage() {
   const { projectId } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { notify } = useApp();
   const proj = useQuery(() => api.research.get(projectId), [projectId]);
-  const step = params.get('step') || 'sources';
+  const step = params.get('step') || (params.get('discover') === '1' || p0Has(proj.data) ? 'sources' : 'ideas');
   const [draftSection, setDraftSection] = useState(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const p = proj.data;
@@ -484,12 +474,19 @@ export default function ResearchProjectPage() {
           ))}
         </nav>
         <section className="step-body">
+          {step === 'ideas' && <IdeaLab project={p} onUpdate={update} />}
           {step === 'sources' && <Sources project={p} onUpdate={update} autoDiscover={params.get('discover') === '1' && !p.references.length} />}
+          {step === 'insights' && <Insights project={p} goStep={setStep} />}
           {step === 'outline' && <Outline project={p} onUpdate={update} goDraft={goDraft} />}
           {step === 'draft' && <Draft project={p} onUpdate={update} initialSection={draftSection} />}
           {step === 'citations' && <Citations project={p} onUpdate={update} />}
-          {step === 'review' && <Review project={p} goDraft={goDraft} />}
-          {step === 'export' && <Export project={p} onUpdate={update} />}
+          {step === 'review' && (
+            <>
+              <Integrity project={p} onUpdate={update} goDraft={goDraft} />
+              <details className="rl-fold"><summary>Citation &amp; claim review</summary><Review project={p} goDraft={goDraft} /></details>
+            </>
+          )}
+          {step === 'export' && <Publish project={p} onUpdate={update} setStep={setStep} />}
         </section>
       </div>
     </div>

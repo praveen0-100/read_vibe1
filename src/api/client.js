@@ -45,16 +45,65 @@ const ATTEMPT_TIMEOUT = 25000;
 let warmPromise = null;
 export const warmUp = () => (warmPromise ||= request('/health', { retry: true }).then(() => true, () => { warmPromise = null; return false; }));
 
+const REFRESH_KEY = 'rv.refresh';
+const MEDIA_KEY = 'rv.media';
+const EXPIRY_KEY = 'rv.exp'; // when the access token lapses, on THIS device's clock (lifetime counted from receipt, so a wrong clock can't cause refresh loops)
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+const jwtClaims = (token) => { try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return null; } };
+
 export const tokenStore = {
-  get: () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
+  get: () => store.get(TOKEN_KEY),
+  getRefresh: () => store.get(REFRESH_KEY),
+  getMedia: () => store.get(MEDIA_KEY),
   set: (t) => {
     const before = swr.scopeOf(tokenStore.get());
-    try { localStorage.setItem(TOKEN_KEY, t); } catch { /* storage unavailable */ }
+    store.set(TOKEN_KEY, t);
     if (swr.scopeOf(t) !== before) { invalidateCache(); swr.boot(t); } // another account: its own cache
   },
-  clear: () => { invalidateCache(); swr.wipe(); swr.boot(null); try { localStorage.removeItem(TOKEN_KEY); } catch { /* storage unavailable */ } },
+  /** Keep everything a sign-in or refresh returned: access, media and refresh tokens. */
+  setSession: (res) => {
+    tokenStore.set(res.access_token);
+    if (res.refresh_token) store.set(REFRESH_KEY, res.refresh_token);
+    if (res.media_token) store.set(MEDIA_KEY, res.media_token);
+    const c = jwtClaims(res.access_token);
+    store.set(EXPIRY_KEY, c?.exp && c?.iat ? String(Date.now() + (c.exp - c.iat) * 1000) : null);
+  },
+  /** True when the access token has under `seconds` left (or is already past). Unknown expiry counts as fine: a 401 will say so. */
+  expiring: (seconds = 45) => { const at = Number(store.get(EXPIRY_KEY)); return !!at && at - Date.now() < seconds * 1000; },
+  clear: () => {
+    invalidateCache(); swr.wipe(); swr.boot(null);
+    [TOKEN_KEY, REFRESH_KEY, MEDIA_KEY, EXPIRY_KEY].forEach((k) => store.set(k, null));
+  },
 };
 swr.boot(tokenStore.get());
+
+// Calls that run while signed out (or that are themselves part of signing in/out): a 401 here is an answer, not an expired session.
+const ANONYMOUS = new Set(['/auth/login', '/auth/google', '/auth/refresh', '/auth/2fa/verify', '/auth/register', '/auth/demo', '/auth/logout']);
+
+/**
+ * Trade the refresh token for a new access token. One at a time (several requests fail together), and across tabs through a
+ * Web Lock so two tabs never spend the same refresh token. Resolves 'ok', 'ended' (the server refused: sign in again) or
+ * 'unreachable' (offline or the API is waking up: keep the session and try again later).
+ */
+let refreshing = null;
+export function refreshSession() {
+  return (refreshing ||= (async () => {
+    const attempt = async () => {
+      const refresh = tokenStore.getRefresh();
+      if (!refresh) return 'ended';
+      try {
+        tokenStore.setSession(await request('/auth/refresh', { method: 'POST', body: { refresh_token: refresh }, retry: true }));
+        return 'ok';
+      } catch (err) { return err.status === 401 || err.status === 422 ? 'ended' : 'unreachable'; }
+    };
+    if (!navigator.locks) return attempt();
+    const seen = tokenStore.get();
+    return navigator.locks.request('rv-refresh', async () => (tokenStore.get() !== seen && !tokenStore.expiring() ? 'ok' : attempt())); // another tab just did it
+  })().finally(() => { refreshing = null; }));
+}
 
 function authHeaders(extra = {}) {
   const token = tokenStore.get();
@@ -74,8 +123,9 @@ async function parseError(res) {
   return new ApiError(message, res.status, data);
 }
 
-export async function request(path, { method = 'GET', body, query, signal, raw = false, retry, headers: extraHeaders } = {}) {
+export async function request(path, { method = 'GET', body, query, signal, raw = false, retry, headers: extraHeaders, retried = false } = {}) {
   if (peeking) return new Peek(false); // a cache peek never touches the network
+  if (!ANONYMOUS.has(path) && tokenStore.get() && tokenStore.expiring()) await refreshSession(); // renew just before it lapses, not after a failed call
   const url = new URL(`${API_BASE}${path}`, window.location.origin);
   if (query) Object.entries(query).forEach(([k, v]) => v !== undefined && v !== null && v !== '' && url.searchParams.set(k, v));
   const isForm = body instanceof FormData;
@@ -112,7 +162,12 @@ export async function request(path, { method = 'GET', body, query, signal, raw =
     setWaking(true);
     await sleep(RETRY_DELAYS[attempt], signal);
   }
-  if (res.status === 401 && path !== '/auth/login' && path !== '/auth/google') {
+  if (res.status === 401 && !ANONYMOUS.has(path)) {
+    if (!retried) {
+      const outcome = await refreshSession();
+      if (outcome === 'ok') return request(path, { method, body, query, signal, raw, retry, headers: extraHeaders, retried: true });
+      if (outcome === 'unreachable') throw new ApiError('Couldn’t reach the server to renew your session. Check your connection and try again.', 0);
+    }
     tokenStore.clear();
     unauthorizedHandler?.();
   }
@@ -125,7 +180,8 @@ export async function request(path, { method = 'GET', body, query, signal, raw =
 
 /** Upload with progress events (fetch has no upload progress). */
 export function upload(path, formData, onProgress, method = 'POST') {
-  return new Promise((resolve, reject) => {
+  const ready = tokenStore.get() && tokenStore.expiring(120) ? refreshSession() : Promise.resolve(); // a long upload must start with a fresh token
+  return ready.then(() => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, `${API_BASE}${path}`);
     const token = tokenStore.get();
@@ -140,7 +196,7 @@ export function upload(path, formData, onProgress, method = 'POST') {
     };
     xhr.onerror = () => reject(new ApiError('Upload failed — the server is unreachable.', 0));
     xhr.send(formData);
-  });
+  }));
 }
 
 /** A protected binary (cover art) as a Blob — <img> tags cannot send the auth header themselves. */
@@ -164,8 +220,8 @@ export async function download(path, { method = 'GET', body, filename } = {}) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** URL for media elements that cannot send headers (token in the query string). */
-export const mediaUrl = (path) => `${API_BASE}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(tokenStore.get() || '')}`;
+/** URL for media elements that cannot send headers. Uses a read-only media token, never the access token. */
+export const mediaUrl = (path) => `${API_BASE}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(tokenStore.getMedia() || '')}`;
 
 // ─── Endpoints ────────────────────────────────────────────────────────────────
 // Reads are de-duplicated while in flight and kept for a few seconds, so two components asking for the same list
@@ -258,7 +314,12 @@ export const api = {
     preferences: (preferences) => put('/auth/me/preferences', { preferences }),
     changePassword: (current_password, new_password) => post('/auth/me/password', { current_password, new_password }),
     exportData: () => download('/auth/me/export'),
-    deleteAccount: () => del('/auth/me'),
+    // Deleting needs the password again (or the typed email for Google-only accounts), plus a two-step code when that is on.
+    deleteAccount: (proof) => post('/auth/me/delete', proof),
+    logout: () => { const r = tokenStore.getRefresh(); return r ? request('/auth/logout', { method: 'POST', body: { refresh_token: r }, retry: false }).catch(() => {}) : Promise.resolve(); },
+    sessions: () => get('/auth/sessions'),
+    revokeSession: (id) => del(`/auth/sessions/${encodeURIComponent(id)}`),
+    revokeOtherSessions: () => post('/auth/sessions/revoke-others'),
   },
 
   catalog: {
@@ -404,6 +465,25 @@ export const api = {
     restore: (id, key, version) => post(`/research/${id}/sections/${key}/restore/${version}`),
     review: (id) => get(`/research/${id}/review`),
     export: (id, format) => download(`/research/${id}/export`, { method: 'POST', body: { format } }),
+    // Research Lab
+    webSearch: (id, query, limit = 8) => post(`/research/${id}/web/search`, { query, limit }),
+    webIngest: (id, data) => post(`/research/${id}/web/ingest`, data),
+    webPages: (id) => get(`/research/${id}/web/pages`),
+    webPage: (id, pid) => get(`/research/${id}/web/pages/${pid}`),
+    webRemove: (id, pid) => del(`/research/${id}/web/pages/${pid}`),
+    webPromote: (id, pid) => post(`/research/${id}/web/pages/${pid}/promote`),
+    addByDoi: (id, doi) => post(`/research/${id}/references/doi`, { doi }),
+    ideas: (id, focus = '') => post(`/research/${id}/ideas`, { focus }),
+    insights: (id) => get(`/research/${id}/insights`),
+    integrityCheck: (id, opts) => post(`/research/${id}/integrity/check`, opts),
+    integrityRewrite: (id, sentence, match) => post(`/research/${id}/integrity/rewrite`, { sentence, match }),
+    voiceAnalyze: (id, data) => post(`/research/${id}/voice/analyze`, data),
+    voicePolish: (id, data) => post(`/research/${id}/voice/polish`, data),
+    setWorkspace: (id, data) => put(`/research/${id}/workspace`, data),
+    readiness: (id) => get(`/research/${id}/readiness`),
+    reviewers: (id) => post(`/research/${id}/reviewers`),
+    coverLetter: (id, data) => post(`/research/${id}/cover-letter`, data),
+    disclosure: (id) => get(`/research/${id}/disclosure`),
   },
 
   transcribe: {

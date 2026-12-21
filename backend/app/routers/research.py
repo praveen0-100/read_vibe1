@@ -20,7 +20,7 @@ from ..schemas import (
     VerifyIn,
 )
 from ..serializers import SECTION_KEYS, reference_out, research_out
-from ..services import graph, nlp, provenance, research, storage
+from ..services import graph, nlp, provenance, refexport, research, storage
 
 router = APIRouter(prefix="/research", tags=["research"])
 MAX_VERSIONS = 12
@@ -36,6 +36,8 @@ def _source_text(db, user, project: ResearchProject) -> str:
         doc = db.get(Document, doc_id)
         if doc and doc.owner_id == user.id:
             parts.append("\n\n".join(c.content for c in doc.chapters))
+    for page in ((project.workspace or {}).get("pages") or [])[:12]:  # captured web pages ground the draft too
+        parts.append(f"{page['title']}\n{(page.get('text') or '')[:6000]}")
     return "\n\n".join(parts)
 
 
@@ -251,6 +253,13 @@ def export(project_id: str, body: ExportIn, user: CurrentUser, db: DB):
     if body.format == "md":
         return Response(research.export_markdown(p, user.name), media_type="text/markdown",
                         headers={"Content-Disposition": f'attachment; filename="{name}.md"'})
+    if body.format == "tex":
+        return Response(refexport.export_latex(p, user.name, research.format_citation, research.SECTION_TITLES), media_type="application/x-tex",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.tex"'})
+    if body.format == "bib":
+        return Response(refexport.export_bibtex(p), media_type="application/x-bibtex", headers={"Content-Disposition": f'attachment; filename="{name}.bib"'})
+    if body.format == "ris":
+        return Response(refexport.export_ris(p), media_type="application/x-research-info-systems", headers={"Content-Disposition": f'attachment; filename="{name}.ris"'})
     if body.format == "pdf":
         return Response(research.export_pdf(p, user.name), media_type="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})

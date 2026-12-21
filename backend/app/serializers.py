@@ -35,6 +35,7 @@ def user_out(user: User) -> dict:
         "avatar_url": user.avatar_url,
         "google_linked": bool(user.google_sub),
         "has_password": user.password_hash != "!",
+        "two_factor": bool(user.totp_enabled),
         "created_at": iso(user.created_at),
     }
 
@@ -298,4 +299,22 @@ def research_out(p: ResearchProject, *, full: bool = True) -> dict:
         data["outline"] = p.outline or []
         data["sections"] = {k: sections.get(k, {"content": "", "status": "empty", "versions": []}) for k in SECTION_KEYS}
         data["references"] = [reference_out(r) for r in p.references]
+        data["workspace"] = workspace_out(p)
     return data
+
+
+def workspace_out(p: ResearchProject) -> dict:
+    """The workspace without page bodies (they are large); pages are listed by `GET /research/{id}/web/pages`."""
+    ws = p.workspace or {}
+    integrity = ws.get("integrity") or []
+    return {
+        "pages": len(ws.get("pages") or []),
+        "ideas": ws.get("ideas"),
+        "venue": ws.get("venue", "journal"),
+        "keywords": ws.get("keywords") or [],
+        "checks": ws.get("checks") or {},
+        "ai_uses": ws.get("ai_uses") or ["language"],
+        "voice_notes": ws.get("voice_notes") or "",
+        "integrity": integrity[-6:],
+        "last_integrity": integrity[-1] if integrity else None,
+    }

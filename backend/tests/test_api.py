@@ -19,18 +19,19 @@ def test_health(client):
 
 
 def test_auth_flow(client):
-    r = client.post("/api/auth/register", json={"name": "A", "email": "a@example.com", "password": "password123"})
+    r = client.post("/api/auth/register", json={"name": "A", "email": "a@example.com", "password": "correct horse battery"})
     assert r.status_code == 201
-    assert client.post("/api/auth/register", json={"name": "A", "email": "a@example.com", "password": "password123"}).status_code == 409
+    assert client.post("/api/auth/register", json={"name": "A", "email": "a@example.com", "password": "correct horse battery"}).status_code == 409
     assert client.post("/api/auth/login", json={"email": "a@example.com", "password": "wrong-pass"}).status_code == 401
-    token = client.post("/api/auth/login", json={"email": "A@example.com", "password": "password123"}).json()["access_token"]
+    token = client.post("/api/auth/login", json={"email": "A@example.com", "password": "correct horse battery"}).json()["access_token"]
     h = {"Authorization": f"Bearer {token}"}
     assert client.get("/api/auth/me", headers=h).json()["email"] == "a@example.com"
     assert client.put("/api/auth/me/preferences", headers=h, json={"preferences": {"theme": "light"}}).json()["preferences"]["theme"] == "light"
-    assert client.post("/api/auth/me/password", headers=h, json={"current_password": "password123", "new_password": "newpassword1"}).status_code == 204
+    assert client.post("/api/auth/me/password", headers=h, json={"current_password": "correct horse battery", "new_password": "newpassword1"}).status_code == 200
     assert client.post("/api/auth/login", json={"email": "a@example.com", "password": "newpassword1"}).status_code == 200
     assert client.get("/api/auth/me/export", headers=h).status_code == 200
-    assert client.delete("/api/auth/me", headers=h).status_code == 204
+    assert client.post("/api/auth/me/delete", headers=h, json={"password": "wrong"}).status_code == 403  # deleting needs the password again
+    assert client.post("/api/auth/me/delete", headers=h, json={"password": "newpassword1"}).status_code == 204
     assert client.get("/api/auth/me", headers=h).status_code == 401
 
 
@@ -293,14 +294,20 @@ def test_google_signin(client, monkeypatch):
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     # same Google account → same user; Google-only users can set a first password
     assert client.post("/api/auth/google", json={"credential": "y" * 40}).json()["user"]["id"] == u["id"]
-    assert client.post("/api/auth/me/password", headers=h, json={"current_password": "", "new_password": "brandnew123"}).status_code == 204
+    assert client.post("/api/auth/me/password", headers=h, json={"current_password": "", "new_password": "brandnew123"}).status_code == 200
     assert client.post("/api/auth/login", json={"email": "reader.g@example.com", "password": "brandnew123"}).status_code == 200
 
-    # an existing password account with the same verified email is linked, not duplicated
-    client.post("/api/auth/register", json={"name": "P", "email": "link@example.com", "password": "password123"})
+    # an existing password account with the same email is linked, not duplicated. Nobody proved that address when it was
+    # registered, so Google (which did) takes the account over: the squatter's password and sessions stop working.
+    squat = client.post("/api/auth/register", json={"name": "P", "email": "link@example.com", "password": "correct horse battery"}).json()
     claims.update(sub="g-999", email="link@example.com")
-    linked = client.post("/api/auth/google", json={"credential": "z" * 40}).json()["user"]
-    assert linked["google_linked"] and linked["has_password"]
+    r = client.post("/api/auth/google", json={"credential": "z" * 40}).json()
+    assert r["user"]["google_linked"] and r["user"]["id"] == squat["user"]["id"] and r["account_claimed"]
+    assert not r["user"]["has_password"]
+    assert client.post("/api/auth/login", json={"email": "link@example.com", "password": "correct horse battery"}).status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {squat['access_token']}"}).status_code == 401
+    # a verified account (already signed in with Google once) keeps its password when Google signs in again
+    assert client.post("/api/auth/google", json={"credential": "z" * 40}).json()["account_claimed"] is False
 
     def bad(cred):
         raise google_auth.GoogleAuthError("Google sign-in could not be verified. Please try again.")

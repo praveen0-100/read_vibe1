@@ -15,6 +15,28 @@ const FEATURES = [
   { icon: Brain, title: 'Research Studio', text: 'Discover papers, draft sections, export with citations.' },
 ];
 
+/** A hint, not a gate: the server enforces the real rules. Length counts most; variety helps short passwords. */
+export function passwordStrength(pw) {
+  if (!pw) return { score: 0, label: '' };
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
+  const unique = new Set(pw.toLowerCase()).size;
+  let points = Math.min(pw.length, 24) * 4 + kinds * 6 + Math.min(unique, 12) * 2;
+  if (pw.length < 10) points = Math.min(points, 40);
+  if (unique <= 3) points = Math.min(points, 20);
+  const score = points >= 110 ? 4 : points >= 90 ? 3 : points >= 60 ? 2 : points >= 30 ? 1 : 0;
+  return { score, label: pw.length < 10 ? `${10 - pw.length} more character${10 - pw.length === 1 ? '' : 's'} needed` : ['Weak', 'Fair', 'Good', 'Strong', 'Excellent'][score] };
+}
+
+function StrengthMeter({ password }) {
+  const { score, label } = passwordStrength(password);
+  return (
+    <div className="pw-meter" data-score={score} role="status" aria-live="polite">
+      <div className="pw-bars">{[0, 1, 2, 3].map((i) => <span key={i} className={i < score ? 'on' : ''} />)}</div>
+      <small>{label}</small>
+    </div>
+  );
+}
+
 export default function LoginPage() {
   const { auth, notify, prefs } = useApp();
   const navigate = useNavigate();
@@ -42,7 +64,7 @@ export default function LoginPage() {
       notify(mode === 'login' ? `Welcome back, ${user.name.split(' ')[0]}` : `Welcome to ReadVibe, ${user.name.split(' ')[0]}!`);
       navigate(dest, { replace: true });
     } catch (err) {
-      setError(err.status === 422 ? 'Please check your details — passwords need at least 8 characters.' : err.message);
+      setError(err.status === 422 && typeof err.message === 'string' && !/^Request failed/.test(err.message) ? err.message : err.status === 422 ? 'Please check your details and try again.' : err.message);
     } finally {
       setBusy(null);
     }
@@ -69,6 +91,7 @@ export default function LoginPage() {
     setBusy('google');
     try {
       const user = await auth.google(credential);
+      if (user?.mfa) { setMfa({ token: user.token }); setCode(''); return; }
       notify(`Welcome, ${user.name.split(' ')[0]}`);
       navigate(dest, { replace: true });
     } catch (err) {
@@ -129,15 +152,16 @@ export default function LoginPage() {
             <Field label="Name"><input className="input" autoComplete="name" required value={form.name} onChange={set('name')} placeholder="Your name" /></Field>
           )}
           <Field label="Email"><input className="input" type="email" autoComplete="email" required value={form.email} onChange={set('email')} placeholder="you@example.com" /></Field>
-          <Field label="Password" hint={mode === 'register' ? 'At least 8 characters' : undefined}>
+          <Field label="Password" hint={mode === 'register' ? 'At least 10 characters — a few random words works well' : undefined}>
             <div className="input-with-btn">
               <input className="input" type={showPw ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                required minLength={mode === 'register' ? 8 : 1} value={form.password} onChange={set('password')} placeholder="••••••••" />
+                required minLength={mode === 'register' ? 10 : 1} value={form.password} onChange={set('password')} placeholder="••••••••" />
               <button type="button" className="icon-ghost sm" onClick={() => setShowPw((s) => !s)} aria-label={showPw ? 'Hide password' : 'Show password'}>
                 {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
           </Field>
+          {mode === 'register' && form.password && <StrengthMeter password={form.password} />}
 
           {waking && (
             <div className="form-hint" role="status">

@@ -120,7 +120,7 @@ export function AppProvider({ children }) {
   // ─── Session bootstrap ─────────────────────────────────────────────────────
   const finishLogin = useCallback((res) => {
     invalidateCache(); // never show the previous account's cached lists
-    tokenStore.set(res.access_token);
+    tokenStore.setSession(res);
     cacheUser(res.user);
     setUser(res.user);
     if (res.user?.preferences && Object.keys(res.user.preferences).length) {
@@ -136,6 +136,7 @@ export function AppProvider({ children }) {
   const logout = useCallback(() => {
     markDemo(false);
     invalidateCache();
+    api.auth.logout(); // ends this device's session on the server too (reads the refresh token before it is cleared)
     tokenStore.clear();
     cacheUser(null);
     window.google?.accounts?.id?.disableAutoSelect(); // don't silently re-sign-in with Google
@@ -198,7 +199,11 @@ export function AppProvider({ children }) {
     completeMfa: async (token, code) => finishLogin(await api.auth.verifyMfa(token, code)),
     register: async (name, email, password) => { markDemo(false); return finishLogin(await api.auth.register(name, email, password)); },
     demo: async () => { const res = await api.auth.demo(); markDemo(true); return finishLogin(res); },
-    google: async (credential) => { markDemo(false); return finishLogin(await api.auth.google(credential)); },
+    google: async (credential) => {
+      markDemo(false);
+      const res = await api.auth.google(credential);
+      return res.mfa_required ? { mfa: true, token: res.mfa_token } : finishLogin(res); // two-step stays on for Google sign-ins too
+    },
     logout,
   }), [finishLogin, logout]);
 

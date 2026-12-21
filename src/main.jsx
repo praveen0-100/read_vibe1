@@ -35,6 +35,7 @@ import './styles/books.css'; // how books are arranged and read (library grid, D
 import './styles/skins.css';
 import './styles/stock.css'; // stock Android look: seek bar, audiobook player, Read now bar, phone bottom nav
 import './styles/learn.css'; // concept lessons and the Study quizzes
+import './styles/research-pro.css'; // Research Lab: web capture, plagiarism screen, natural voice, publish pack
 import './styles/motion.css'; // last: hover effects, slide-up and slide-down entrances (off with Reduce motion)
 import { installUiScale } from './lib/uiScale';
 import { warmUp } from './api/client';

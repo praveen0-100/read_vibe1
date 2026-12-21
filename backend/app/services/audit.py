@@ -8,7 +8,8 @@ from __future__ import annotations
 from ..models import AuditEvent
 from . import metrics
 
-EVENTS = {"login_success", "login_failed", "login_locked", "mfa_failed", "mfa_enabled", "mfa_disabled", "backup_code_used", "password_changed", "google_login"}
+EVENTS = {"login_success", "login_failed", "login_locked", "login_throttled", "mfa_failed", "mfa_enabled", "mfa_disabled", "backup_code_used", "password_changed",
+          "google_login", "logout", "session_revoked", "sessions_revoked", "session_reuse_detected", "account_claimed", "email_changed", "password_upgraded"}
 
 
 def record(db, event: str, user_id: str | None, ip: str | None = None, agent: str | None = None, **detail) -> None:
@@ -18,5 +19,14 @@ def record(db, event: str, user_id: str | None, ip: str | None = None, agent: st
 
 
 def client_ip(request) -> str:
+    """The caller's address. X-Forwarded-For is client-controlled except for what OUR proxies append, so with
+    READVIBE_TRUSTED_PROXY_HOPS=N the Nth entry from the right is used; 0 keeps the legacy first-entry behaviour."""
+    from ..config import get_settings
+
     fwd = request.headers.get("x-forwarded-for")
-    return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "")) or ""
+    if fwd:
+        parts = [p.strip() for p in fwd.split(",") if p.strip()]
+        hops = get_settings().trusted_proxy_hops
+        if parts:
+            return (parts[-hops] if 0 < hops <= len(parts) else parts[0])[:64]
+    return (request.client.host if request.client else "") or ""

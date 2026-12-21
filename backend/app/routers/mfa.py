@@ -1,5 +1,5 @@
 """Two-factor authentication (authenticator app + one-time recovery codes) and the account's security log."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -10,8 +10,8 @@ from ..deps import DB, CurrentUser
 from ..models import AuditEvent, User, aware
 from ..security import decode_purpose_token, verify_password
 from ..serializers import iso
-from ..services import audit, secretbox, totp
-from .auth import NO_PASSWORD, _token_response
+from ..services import audit, secretbox, sessions, throttle, totp
+from .auth import NO_PASSWORD, _locked_response, _token_response, note_failure
 
 router = APIRouter(prefix="/auth", tags=["security"])
 
@@ -46,15 +46,6 @@ def check_second_factor(db, user: User, code: str) -> str | None:
     return None
 
 
-def _lock_if_needed(db, user: User) -> None:
-    s = get_settings()
-    user.failed_logins = (user.failed_logins or 0) + 1
-    if user.failed_logins >= s.login_max_failures:
-        user.failed_logins = 0
-        user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=s.login_lockout_minutes)
-    db.commit()
-
-
 @router.get("/security")
 def security_overview(user: CurrentUser, db: DB):
     events = db.scalars(select(AuditEvent).where(AuditEvent.owner_id == user.id).order_by(AuditEvent.created_at.desc()).limit(30)).all()
@@ -62,7 +53,7 @@ def security_overview(user: CurrentUser, db: DB):
         "two_factor": bool(user.totp_enabled),
         "backup_codes_left": len(user.backup_codes or []),
         "has_password": user.password_hash != NO_PASSWORD,
-        "events": [{"event": e.event, "ip": e.ip, "agent": e.agent, "at": iso(e.created_at)} for e in events],
+        "events": [{"event": e.event, "ip": e.ip, "agent": e.agent, "at": iso(aware(e.created_at))} for e in events],
     }
 
 
@@ -89,6 +80,7 @@ def enable(body: CodeIn, request: Request, user: CurrentUser, db: DB):
     user.totp_enabled, user.totp_last_step = True, step
     user.backup_codes = [totp.hash_backup_code(c) for c in codes]
     db.commit()
+    sessions.revoke_all(db, user.id, "mfa_changed", except_id=getattr(request.state, "session_id", None))
     audit.record(db, "mfa_enabled", user.id, audit.client_ip(request), request.headers.get("user-agent"))
     return {"enabled": True, "backup_codes": codes, "note": "Save these recovery codes now. Each works once and they will not be shown again."}
 
@@ -103,6 +95,7 @@ def disable(body: DisableIn, request: Request, user: CurrentUser, db: DB):
         raise HTTPException(status_code=400, detail="That code isn’t right")
     user.totp_enabled, user.totp_secret, user.backup_codes, user.totp_last_step = False, None, [], 0
     db.commit()
+    sessions.revoke_all(db, user.id, "mfa_changed", except_id=getattr(request.state, "session_id", None))
     audit.record(db, "mfa_disabled", user.id, audit.client_ip(request), request.headers.get("user-agent"))
     return {"enabled": False}
 
@@ -115,15 +108,19 @@ def verify_login(body: VerifyIn, request: Request, db: DB):
     if not user or not user.totp_enabled:
         raise HTTPException(status_code=401, detail="This sign-in expired. Please start again.")
     ip, agent = audit.client_ip(request), request.headers.get("user-agent")
+    st = get_settings()
+    wait = throttle.blocked(f"ip:{ip}", st.login_ip_failures, st.login_ip_window_seconds)
+    if wait:
+        raise _locked_response(wait)
     now = datetime.now(timezone.utc)
     if aware(user.locked_until) and aware(user.locked_until) > now:
-        raise HTTPException(status_code=429, detail="Too many attempts. Please wait before trying again.", headers={"Retry-After": str(int((aware(user.locked_until) - now).total_seconds()) + 1)})
+        raise _locked_response(int((aware(user.locked_until) - now).total_seconds()) + 1)
     kind = check_second_factor(db, user, body.code)
     if kind is None:
-        _lock_if_needed(db, user)
-        audit.record(db, "mfa_failed", user.id, ip, agent)
+        throttle.hit(f"ip:{ip}", st.login_ip_window_seconds)
+        note_failure(db, user, ip, agent, "mfa_failed")
         raise HTTPException(status_code=401, detail="That code isn’t right")
-    user.failed_logins, user.locked_until = 0, None
+    user.failed_logins, user.locked_until, user.lockout_level = 0, None, 0
     db.commit()
     audit.record(db, "backup_code_used" if kind == "backup" else "login_success", user.id, ip, agent, method="mfa")
-    return _token_response(user)
+    return _token_response(db, user, request, "mfa")

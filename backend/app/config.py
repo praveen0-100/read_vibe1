@@ -26,7 +26,19 @@ class Settings(BaseSettings):
 
     jwt_secret: str = "change-me-in-production-use-a-long-random-string"
     jwt_algorithm: str = "HS256"
-    access_token_minutes: int = 60 * 24 * 7
+    # Sign-in is a short access token plus a rotating refresh token tied to a revocable server-side session (see services/sessions.py).
+    access_token_minutes: int = 15
+    media_token_minutes: int = 6 * 60  # GET-only token for <audio>/<img> URLs that cannot send headers
+    refresh_token_days: int = 30  # absolute life of a session
+    session_idle_days: int = 14  # a session unused for this long needs a fresh sign-in
+    max_sessions_per_user: int = 10
+    refresh_grace_seconds: int = 15  # a retried refresh (lost response) within this window is not treated as token theft
+    password_min_length: int = 10
+    password_breach_check: bool = True  # k-anonymity lookup against Have I Been Pwned; sends only 5 hash characters, fails open
+    login_ip_failures: int = 60  # failed sign-ins from one address per window before it is paused (kept high: proxies share addresses)
+    login_ip_window_seconds: int = 600
+    register_ip_per_hour: int = 20
+    trusted_proxy_hops: int = 0  # 0 = first X-Forwarded-For entry (legacy); N = the Nth entry from the right, set to your proxy depth
 
     cors_origins: list[str] = [
         "http://localhost:5173",
