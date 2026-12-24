@@ -70,7 +70,7 @@ def _paragraph_units(doc: Document) -> list[tuple[int, int, str, str]]:
     """(chapter_index, paragraph_index, chapter_title, text) for every paragraph of a document."""
     units = []
     for ch in doc.chapters:
-        for pi, para in enumerate(nlp.paragraphs(ch.content)):
+        for pi, para in enumerate(nlp.paragraphs(ch.flat)):
             if len(para.split()) >= 4:
                 units.append((ch.position, pi, ch.title, para))
     return units

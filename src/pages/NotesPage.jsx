@@ -21,12 +21,15 @@ function NoteEditor({ note, docs, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const save = async (e) => {
     e.preventDefault();
+    // without a title the note is called by its first words
+    const title = f.title.trim() || f.content.replace(/[*#>`_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(.{60}\S*).+$/, '$1…').slice(0, 300);
+    if (!title) return;
     setSaving(true);
     try {
       const saved = note?.id
-        ? await api.notes.update(note.id, { title: f.title, content: f.content, category: f.category })
-        : await api.notes.create({ ...f, document_id: f.document_id || null });
-      onSaved(saved);
+        ? await api.notes.update(note.id, { title, content: f.content, category: f.category })
+        : await api.notes.create({ ...f, title, document_id: f.document_id || null });
+      onSaved({ ...note, ...saved });
       notify(note?.id ? 'Note updated' : 'Note added');
     } catch (err) { notify(err.message, 'error'); } finally { setSaving(false); }
   };
@@ -34,7 +37,7 @@ function NoteEditor({ note, docs, onClose, onSaved }) {
     <Modal open onClose={onClose} eyebrow={note?.id ? 'EDIT NOTE' : 'NEW NOTE'} title={note?.id ? 'Edit note' : 'New note'} icon={StickyNote}>
       <form className="stack" onSubmit={save}>
         {note?.quote && <blockquote className="note-quote">“{note.quote}”</blockquote>}
-        <Field label="Title"><input className="input" required autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={300} /></Field>
+        <Field label="Title (optional)"><input className="input" placeholder="The first words of the note" autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={300} /></Field>
         <Field label="Note" hint="Supports **bold**, *italic* and - bullet lists"><textarea className="input" rows={7} value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} /></Field>
         <div className="form-row">
           <Field label="Category"><select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
@@ -45,7 +48,7 @@ function NoteEditor({ note, docs, onClose, onSaved }) {
             </select></Field>
           )}
         </div>
-        <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={saving || !f.title.trim()}>Save</button></div>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={saving || !(f.title.trim() || f.content.trim())}>Save</button></div>
       </form>
     </Modal>
   );

@@ -299,12 +299,13 @@ export function Field({ label, hint, error, children }) {
   );
 }
 
-/** Tiny safe markdown: **bold**, *italic*, bullet lines, paragraphs. */
-export function RichText({ text, className = '' }) {
+/** Tiny safe markdown: **bold**, *italic*, bullet lines, paragraphs. `cite(n, key)` draws a source mark such as [2]. */
+export function RichText({ text, className = '', cite }) {
   if (!text) return null;
   const inline = (s, key) => {
-    const parts = s.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+    const parts = s.split(cite ? /(\*\*[^*]+\*\*|\*[^*]+\*|\[\d{1,2}\])/g : /(\*\*[^*]+\*\*|\*[^*]+\*)/g);
     return parts.map((p, i) => {
+      if (cite && /^\[\d{1,2}\]$/.test(p)) return cite(Number(p.slice(1, -1)), `${key}-${i}`);
       if (p.startsWith('**') && p.endsWith('**')) return <strong key={`${key}-${i}`}>{p.slice(2, -2)}</strong>;
       if (p.startsWith('*') && p.endsWith('*') && p.length > 2) return <em key={`${key}-${i}`}>{p.slice(1, -1)}</em>;
       return <React.Fragment key={`${key}-${i}`}>{p}</React.Fragment>;

@@ -4,10 +4,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .database import Base
+from .database import Base, Embedding
+from .services import blocks
 
 
 def new_id() -> str:
@@ -94,6 +95,8 @@ class Document(TimestampMixin, Base):
     scroll_ratio: Mapped[float] = mapped_column(Float, default=0.0)
     last_mode: Mapped[str] = mapped_column(String(20), default="Reader")
     last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    progress_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # when the reading position was last set
+    index_version: Mapped[str | None] = mapped_column(String(40), nullable=True)  # which search index its passages were built with; None = not indexed
 
     chapters: Mapped[list[Chapter]] = relationship(
         back_populates="document", cascade="all, delete-orphan", order_by="Chapter.position"
@@ -114,6 +117,55 @@ class Chapter(Base):
     paragraph_pages: Mapped[list | None] = mapped_column(JSON, nullable=True)  # PDF page per paragraph
 
     document: Mapped[Document] = relationship(back_populates="chapters")
+
+    # `content` may hold pictures, tables and equations (services/blocks.py). Anything but the reader wants one of these:
+    @property
+    def flat(self) -> str:
+        """Every paragraph as words, numbered as in `content`: for search, AI context and locators."""
+        return blocks.flat(self.content)
+
+    @property
+    def prose(self) -> str:
+        """Only the sentences: for summaries, quizzes, key phrases and graphs."""
+        return blocks.prose(self.content)
+
+    @property
+    def spoken(self) -> str:
+        """What narration reads."""
+        return blocks.narration(self.content)
+
+
+class Passage(Base):
+    """A searchable slice of a chapter (about 120 words): the unit library search ranks and cites."""
+
+    __tablename__ = "passages"
+    __table_args__ = (UniqueConstraint("document_id", "position", name="uq_passage_position"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    chapter_index: Mapped[int] = mapped_column(Integer)
+    paragraph_index: Mapped[int] = mapped_column(Integer)  # first paragraph of the passage within its chapter
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    language: Mapped[str] = mapped_column(String(5), default="en")
+    text: Mapped[str] = mapped_column(Text)
+    stems: Mapped[str] = mapped_column(Text, default="")  # the stemmed content words, each with its own space on both sides (" run  fast "): what word search counts
+    terms: Mapped[int] = mapped_column(Integer, default=0)  # number of content words, for BM25 length normalisation
+    embedding: Mapped[list | None] = mapped_column(Embedding, nullable=True)  # None: the text's language has no vector model
+
+
+class DocumentAsset(Base):
+    """A picture taken out of an uploaded book. Kept in the database, like the text it belongs to, so it survives a wiped disk."""
+
+    __tablename__ = "document_assets"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    media_type: Mapped[str] = mapped_column(String(40), default="image/webp")
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Highlight(TimestampMixin, Base):
@@ -429,6 +481,35 @@ class Quiz(TimestampMixin, Base):
     questions: Mapped[list] = mapped_column(JSON, default=list)
     source: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {kind: ai|manual|lesson, prompt, engine}
     attempts: Mapped[list | None] = mapped_column(JSON, nullable=True)  # [{score, total, at}]
+
+
+class QuizAnswer(Base):
+    """One answered question and the paragraph it is about: what the study coach learns from."""
+
+    __tablename__ = "quiz_answers"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    quiz_id: Mapped[str | None] = mapped_column(ForeignKey("quizzes.id", ondelete="SET NULL"), nullable=True, index=True)
+    document_id: Mapped[str | None] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), nullable=True, index=True)
+    question: Mapped[str] = mapped_column(Text)
+    score: Mapped[float] = mapped_column(Float)  # 0 wrong .. 1 right
+    chapter_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    paragraph_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class StudyPlan(TimestampMixin, Base):
+    """A reader's plan up to an exam. Each day's tasks are fixed when that day starts, so ticking one off never reshuffles the rest."""
+
+    __tablename__ = "study_plans"
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    exam_date: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD, in the reader's own time zone
+    document_ids: Mapped[list] = mapped_column(JSON, default=list)
+    minutes_per_day: Mapped[int] = mapped_column(Integer, default=45)
+    days: Mapped[dict] = mapped_column(JSON, default=dict)  # {"YYYY-MM-DD": [{id, kind, ..., done}]}
 
 
 class ReviewLog(Base):

@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...models import Document, Note, User
-from .. import ai, recommend
+from .. import library_search, recommend
 from . import memory, profile
 
 
@@ -37,6 +37,11 @@ SCHEMAS: list[dict] = [
         "input_schema": {"type": "object", "properties": {
             "query": {"type": "string", "description": "Keywords or a question in the document's own wording."},
             "chapter_index": {"type": "integer", "description": "Optional: restrict to one chapter (0-based)."}}, "required": ["query"]},
+    },
+    {
+        "name": "search_library",
+        "description": "Search every book in the reader's library by meaning. Use it when the question is not only about the open document, compares books, or asks where something was read.",
+        "input_schema": {"type": "object", "properties": {"query": {"type": "string", "description": "A question or topic."}}, "required": ["query"]},
     },
     {
         "name": "list_chapters",
@@ -79,20 +84,31 @@ def _search_document(ctx: ToolContext, args: dict) -> str:
         return "No document is open. Ask the reader which document they mean, or use list_library."
     query = str(args.get("query", ""))[:300]
     chapter = args.get("chapter_index", ctx.chapter_index)
-    hits = ai._index(ctx.doc).search(query, 30)
-    if isinstance(chapter, int):
-        scoped = [h for h in hits if h[1].chapter_index == chapter]
-        hits = scoped or hits
-    hits = hits[:5]
+    hits, _ = library_search.search(ctx.db, ctx.user.id, query, 5, document_ids=[ctx.doc.id], chapter_index=chapter if isinstance(chapter, int) else None)
+    if not hits and isinstance(chapter, int):
+        hits, _ = library_search.search(ctx.db, ctx.user.id, query, 5, document_ids=[ctx.doc.id])
     if not hits:
         return "No matching passages. Try different keywords, or tell the reader the text doesn't seem to cover this."
+    return _excerpts(ctx, library_search.citations(ctx.db, hits))
+
+
+def _excerpts(ctx: ToolContext, sources: list[dict]) -> str:
     out = []
-    for score, p in hits:
-        out.append(f"<excerpt chapter_index=\"{p.chapter_index}\" chapter=\"{p.chapter_title}\">\n{p.text}\n</excerpt>")
-        if not any(c["chapter_index"] == p.chapter_index and c["snippet"][:40] == p.text[:40] for c in ctx.citations):
-            snippet = p.text if len(p.text) < 260 else p.text[:260].rsplit(" ", 1)[0] + "…"
-            ctx.citations.append({"chapter_index": p.chapter_index, "chapter_title": p.chapter_title, "snippet": snippet, "score": round(score, 2)})
+    for s in sources:
+        book = "" if ctx.doc and s["document_id"] == ctx.doc.id else f" book=\"{s['document_title']}\""
+        out.append(f"<excerpt{book} chapter_index=\"{s['chapter_index']}\" chapter=\"{s['chapter_title']}\">\n{s['text']}\n</excerpt>")
+        if not any(c["document_id"] == s["document_id"] and c["chapter_index"] == s["chapter_index"] and c["paragraph_index"] == s["paragraph_index"] for c in ctx.citations):
+            snippet = s["text"] if len(s["text"]) < 260 else s["text"][:260].rsplit(" ", 1)[0] + "…"
+            ctx.citations.append({"document_id": s["document_id"], "document_title": s["document_title"], "chapter_index": s["chapter_index"],
+                                  "chapter_title": s["chapter_title"], "paragraph_index": s["paragraph_index"], "snippet": snippet, "score": s["score"]})
     return "\n\n".join(out)
+
+
+def _search_library(ctx: ToolContext, args: dict) -> str:
+    hits, _ = library_search.search(ctx.db, ctx.user.id, str(args.get("query", ""))[:300], 6)
+    if not hits:
+        return "Nothing in the reader's library matches. Say so plainly."
+    return _excerpts(ctx, library_search.citations(ctx.db, hits))
 
 
 def _list_chapters(ctx: ToolContext, _: dict) -> str:
@@ -148,7 +164,7 @@ def _remember(ctx: ToolContext, args: dict) -> str:
 
 
 _RUN = {
-    "search_document": _search_document, "list_chapters": _list_chapters, "list_library": _list_library,
+    "search_document": _search_document, "search_library": _search_library, "list_chapters": _list_chapters, "list_library": _list_library,
     "reading_insights": _reading_insights, "recommend_next": _recommend_next, "save_note": _save_note, "remember": _remember,
 }
 

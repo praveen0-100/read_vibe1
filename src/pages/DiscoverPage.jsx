@@ -230,9 +230,9 @@ export default function DiscoverPage() {
     const isBook = it.source === 'gutenberg' || it.source === 'archive';
     return (
       <article key={`${it.source}-${it.id}`} className="dc-card">
-        {isNew(it) && <span className="dc-new">NEW</span>}
         <Cover item={it} />
         <div className="dc-info">
+          {isNew(it) && <span className="dc-new">NEW</span>}
           <h3 title={tx(it.title) !== it.title ? it.title : undefined}>{tx(it.title)}</h3>
           <p>{tx(it.author)}</p>
           {it.meta && <small className="dc-meta"><BookOpen size={12} aria-hidden="true" /> {it.meta}</small>}

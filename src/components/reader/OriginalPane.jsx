@@ -2,7 +2,7 @@
 //  - PDF: the browser's own viewer, positioned on the page of the paragraph being read.
 //  - DOCX / text / Markdown: the file's own headings, paragraphs and tables, as written.
 // The chapter/paragraph <-> page relationship is never lost: the page follows the paragraph the reader clicks.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileText, Loader2, X } from 'lucide-react';
 import { api, fetchBlob } from '../../api/client';
 
@@ -26,6 +26,25 @@ export default function OriginalPane({ documentId, kind = 'pdf', page, sectionTi
   const [url, setUrl] = useState(null);
   const [blocks, setBlocks] = useState(null);
   const [error, setError] = useState(null);
+  const pane = useRef(null);
+
+  // Sit under the reader's own bar (so its Reader · Original · Split switch stays in reach) and beside the sidebar, at any size.
+  useLayoutEffect(() => {
+    const bar = document.querySelector('.reader-top');
+    const main = document.querySelector('.main');
+    const place = () => {
+      const s = pane.current?.style;
+      if (!s) return;
+      const b = bar?.getBoundingClientRect();
+      s.top = b?.height ? `${Math.max(0, Math.round(b.bottom))}px` : '';
+      s.left = mode === 'full' && main ? `${Math.max(0, Math.round(main.getBoundingClientRect().left))}px` : '';
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    [bar, main].forEach((el) => el && ro.observe(el));
+    window.addEventListener('scroll', place, { passive: true, capture: true });
+    return () => { ro.disconnect(); window.removeEventListener('scroll', place, { capture: true }); };
+  }, [mode]);
 
   useEffect(() => {
     let live = true;
@@ -46,7 +65,7 @@ export default function OriginalPane({ documentId, kind = 'pdf', page, sectionTi
 
   const n = Math.max(1, page || 1);
   return (
-    <aside className={`original-pane ${mode}`} aria-label="Original document">
+    <aside ref={pane} className={`original-pane ${mode}`} aria-label="Original document">
       <div className="op-bar">
         <FileText size={15} />
         <span className="op-ref">{kind === 'pdf' ? `Original · page ${n}` : 'Original'}{sectionTitle ? <small> · {sectionTitle}</small> : null}</span>

@@ -25,3 +25,6 @@ proj_doc/
 screenshots/
 .verify-*.log
 .tmp_dev/
+
+# Benchmark downloads (public datasets, fetched again when missing)
+backend/benchmarks/.cache/

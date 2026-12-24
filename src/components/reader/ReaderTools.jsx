@@ -8,7 +8,7 @@ import { api } from '../../api/client';
 import AnnotatePanel from './AnnotatePanel';
 import { useApp } from '../../context/AppContext';
 import { useDebounce } from '../../hooks/useAsync';
-import { READING_FONTS, READING_STYLES } from '../../lib/prefs';
+import { READER_TEMPLATES, READING_FONTS, READING_STYLES } from '../../lib/prefs';
 import { Segmented, Slider, Switch } from '../ui';
 
 export const HIGHLIGHT_CATEGORIES = [
@@ -34,9 +34,15 @@ export function ReaderSettings({ onClose }) {
           <button key={id} role="radio" aria-checked={(r.bookStyle || 'classic') === id} className={`style-chip style-${id} ${(r.bookStyle || 'classic') === id ? 'chosen' : ''}`} onClick={() => set(preset)}><b>Aa</b><small>{label}</small></button>
         ))}
       </div>
+      <div className="eyebrow">TEMPLATE</div>
+      <div className="style-options" role="radiogroup" aria-label="Reader, Zen and Vibe template">
+        {Object.entries(READER_TEMPLATES).map(([id, label]) => (
+          <button key={id} role="radio" aria-checked={r.template === id} className={`style-chip tplc-${id} ${r.template === id ? 'chosen' : ''}`} onClick={() => set({ template: id })}><b>Aa</b><small>{label}</small></button>
+        ))}
+      </div>
       <div className="eyebrow">PAGE</div>
       <div className="paper-options" role="radiogroup" aria-label="Page colour">
-        {[['paper', 'Paper'], ['sepia', 'Sepia'], ['night', 'Night'], ['contrast', 'High contrast']].map(([id, label]) => (
+        {[['white', 'White'], ['paper', 'Paper'], ['sepia', 'Sepia'], ['night', 'Night'], ['contrast', 'High contrast']].map(([id, label]) => (
           <button key={id} role="radio" aria-checked={r.paper === id} className={`paper-swatch swatch-${id} ${r.paper === id ? 'chosen' : ''}`} onClick={() => set({ paper: id })}>Aa<small>{label}</small></button>
         ))}
       </div>
@@ -204,6 +210,7 @@ export function WordMenu({ menu, onAction }) {
     <div className={`selection-toolbar word-menu ${menu.pos.below ? 'below' : ''}`} style={{ top: menu.pos.y, left: menu.pos.x }} role="toolbar"
       aria-label={`Actions for “${menu.word}”`} onMouseDown={(e) => e.preventDefault()}>
       <button className="primary" onClick={() => onAction('listen')} autoFocus><Play size={13} fill="currentColor" /> <span>Read aloud from here</span></button>
+      <button onClick={() => onAction('translate')} title="Translate"><Languages size={13} /> <span>Translate</span></button>
       <button onClick={() => onAction('define')} title="Define"><BookA size={13} /> <span>Define</span></button>
       <button onClick={() => onAction('explain')} title="Explain"><Lightbulb size={13} /> <span>Explain</span></button>
       <button onClick={() => onAction('ask')} title="Ask AI"><MessageSquare size={13} /> <span>Ask AI</span></button>

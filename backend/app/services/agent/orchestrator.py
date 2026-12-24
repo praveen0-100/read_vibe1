@@ -27,6 +27,13 @@ _PROGRESS = re.compile(r"\b(my (?:progress|stats|streak|habits?|reading (?:time|
 _RECOMMEND = re.compile(r"\b(recommend\w*|what (?:should|can|to) i read|next (?:book|read)|something (?:to read|similar|like)|what.{0,12}read next|suggest (?:a|some|me) (?:book|read))\b", re.I)
 _STUDY = re.compile(r"\b(quiz|test me|flashcards?|revis\w+|exam|study (?:plan|schedule|guide)|memori[sz]e|prepare for)\b", re.I)
 
+# shown to the reader while a tool runs
+_LOOKUPS = {
+    "search_document": "Searching the book…", "search_library": "Searching your library…", "list_chapters": "Checking the chapters…",
+    "list_library": "Looking at your library…", "reading_insights": "Looking at your reading…", "recommend_next": "Finding your next read…",
+    "save_note": "Saving a note…", "remember": "Making a note of that…",
+}
+
 AGENT_SYSTEM = """You are Vibe, ReadVibe's reading companion: a warm, sharp, honest guide who helps one person read, understand, remember and enjoy what matters to them.
 
 How you help
@@ -180,7 +187,8 @@ def _local_reply(message: str, intent: str, affect: empathy.Affect, doc: Documen
 
 
 def respond(db: Session, user: User, *, message: str, document: Document | None, chapter_index: int | None, selection: str | None,
-            history: list[dict], tz_offset: int = 0, session_minutes: int = 0, reply_language: str | None = None) -> dict:
+            history: list[dict], tz_offset: int = 0, session_minutes: int = 0, reply_language: str | None = None, emit=None) -> dict:
+    """`emit(event)` receives {"type": "delta", "text"}, {"type": "reset"} and {"type": "status", "text"} while the reply is being written."""
     cfg = profile.settings_for(user)
     personalize = bool(cfg["personalize"])
     local_hour = profile.local_now(tz_offset).hour
@@ -215,9 +223,10 @@ def respond(db: Session, user: User, *, message: str, document: Document | None,
 
     reply, engine, switched, used_tools = "", "local", None, []
     max_steps = get_settings().agent_max_steps
+    live = {"on_delta": lambda t: emit({"type": "delta", "text": t}), "on_reset": lambda: emit({"type": "reset"})} if emit else {}
     try:
         for step in range(max_steps + 1):
-            turn = gateway.converse(system, messages, tools.SCHEMAS)
+            turn = gateway.converse(system, messages, tools.SCHEMAS, **live)
             switched = switched or turn.switched_from and {"from": turn.switched_from, "to": turn.model.model}
             if not turn.tool_calls:
                 reply = turn.text
@@ -227,6 +236,9 @@ def respond(db: Session, user: User, *, message: str, document: Document | None,
                 break
             messages.append({"role": "assistant", "content": turn.blocks})
             results = []
+            if emit:  # what it said before looking something up is not the answer
+                emit({"type": "reset"})
+                emit({"type": "status", "text": _LOOKUPS.get(turn.tool_calls[0].name, "Working on it…")})
             for call in turn.tool_calls:
                 used_tools.append(call.name)
                 results.append({"type": "tool_result", "tool_use_id": call.id, "content": tools.run(ctx, call.name, call.args)[:6000]})

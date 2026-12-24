@@ -42,6 +42,9 @@ def _fetch(urls: list[str]) -> str:
         for url in urls:
             try:
                 with client.stream("GET", url) as res:
+                    if res.status_code in (401, 403, 404):
+                        last = "This title has no readable text, only scanned pages. Try another edition."
+                        continue
                     if res.status_code != 200:
                         last = f"The source returned {res.status_code}"
                         continue
@@ -228,7 +231,8 @@ def _pg_search(params: dict) -> dict:
 
 
 _pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="catalog")
-GUTENDEX_BUDGET = 8  # seconds
+GUTENDEX_BUDGET = 8  # seconds to wait while the static catalogue is still loading
+GUTENDEX_QUICK = 2  # seconds to wait once the static catalogue can answer instead
 
 
 def _gutendex(params: dict) -> dict:
@@ -237,10 +241,10 @@ def _gutendex(params: dict) -> dict:
     The wait is a hard deadline (a per-read timeout resets on every byte a slow server drips out). A request that
     misses it keeps running in the pool and fills the cache, so the same query is instant next time.
     """
-    _pg_rows()  # warm the fallback in the background
+    budget = GUTENDEX_BUDGET if _pg_rows() is None else min(GUTENDEX_QUICK, GUTENDEX_BUDGET)  # also warms the fallback
     fut = _pool.submit(_get_json, "https://gutendex.com/books/", params, 25, 1)
     try:
-        return fut.result(timeout=GUTENDEX_BUDGET)
+        return fut.result(timeout=budget)
     except (FutureTimeout, HTTPException):
         return _pg_search(params)
 

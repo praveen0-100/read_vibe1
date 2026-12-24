@@ -1,13 +1,15 @@
 // ─── Global search (Ctrl/⌘ K) ─────────────────────────────────────────────────
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, BookOpen, Brain, FileText, Highlighter, Quote, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Brain, FileText, Highlighter, MessageCircleQuestion, Quote, Search, X } from 'lucide-react';
 import { api } from '../../api/client';
+import { paragraphLink } from '../../lib/jump';
 import { useApp } from '../../context/AppContext';
 import { useDebounce } from '../../hooks/useAsync';
 import { Cover, Spinner } from '../ui';
 
 const QUICK_LINKS = [
+  { label: 'Ask your library a question', to: '/ask', icon: MessageCircleQuestion },
   { label: 'Open library', to: '/library', icon: BookOpen },
   { label: 'Audio Studio', to: '/audio', icon: FileText },
   { label: 'Start research', to: '/research', icon: Brain },
@@ -51,8 +53,9 @@ export default function SearchOverlay() {
   const items = useMemo(() => {
     if (!results) return QUICK_LINKS.map((l) => ({ group: 'Jump to', key: l.to, title: l.label, icon: l.icon, go: () => navigate(l.to) }));
     const list = [];
+    if (debounced.length > 2) list.push({ group: 'Ask', key: 'ask', title: `Ask your library: “${debounced}”`, sub: 'An answer from all your books, with its sources', icon: MessageCircleQuestion, go: () => navigate('/ask', { state: { question: debounced } }) });
     results.documents.forEach((d) => list.push({ group: 'Documents', key: `d${d.id}`, title: d.title, sub: `${d.author} · ${d.type} · ${Math.round(d.progress)}% read`, doc: d, go: () => navigate(`/read/${d.id}`) }));
-    results.passages.forEach((p, i) => list.push({ group: 'Inside your documents', key: `p${i}`, title: p.snippet, sub: `${p.document_title} · ${p.chapter_title}`, icon: Quote, go: () => navigate(`/read/${p.document_id}?chapter=${p.chapter_index}&q=${encodeURIComponent(debounced)}`) }));
+    results.passages.forEach((p, i) => list.push({ group: 'Inside your documents', key: `p${i}`, title: p.snippet, sub: `${p.document_title} · ${p.chapter_title}`, icon: Quote, go: () => navigate(paragraphLink(p)) }));
     results.highlights.forEach((h) => list.push({ group: 'Highlights', key: `h${h.id}`, title: `“${h.text}”`, sub: h.category, icon: Highlighter, go: () => navigate(`/read/${h.document_id}?chapter=${h.chapter_index}`) }));
     results.notes.forEach((n) => list.push({ group: 'Notes', key: `n${n.id}`, title: n.title, sub: `${n.category} · ${n.snippet}`, icon: FileText, go: () => navigate(`/notes?note=${n.id}`) }));
     results.projects.forEach((p) => list.push({ group: 'Research', key: `r${p.id}`, title: p.title, sub: p.status, icon: Brain, go: () => navigate(`/research/${p.id}`) }));
@@ -89,7 +92,7 @@ export default function SearchOverlay() {
         </div>
         <div className="search-results" id="search-results" role="listbox" ref={listRef}>
           {error && <p className="search-empty">{error.message}</p>}
-          {results && items.length === 0 && !loading && (
+          {results && !items.some((i) => i.group !== 'Ask') && !loading && (
             <div className="search-empty"><Search size={28} /><p>No results for “<strong>{debounced}</strong>”</p><small>Try fewer or different words.</small></div>
           )}
           {items.map((item, i) => {

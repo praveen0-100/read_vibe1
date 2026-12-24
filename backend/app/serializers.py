@@ -6,6 +6,7 @@ from datetime import datetime
 from .services.extraction import clean_author
 from .models import (
     Audiobook,
+    aware,
     Bookmark,
     Chapter,
     CollabProject,
@@ -23,7 +24,7 @@ WORDS_PER_MINUTE = 230
 
 
 def iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    return aware(value).isoformat() if value else None  # SQLite gives times back without their zone
 
 
 def user_out(user: User) -> dict:

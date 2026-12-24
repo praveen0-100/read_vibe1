@@ -10,6 +10,7 @@ import { useApp } from '../context/AppContext';
 import { useDebounce, useQuery } from '../hooks/useAsync';
 import { formatDuration, formatMinutes, timeAgo } from '../lib/format';
 import { offline } from '../lib/offline';
+import { saveBookOffline } from '../lib/offlineBook';
 import { invalidateCover } from '../lib/covers';
 import CollectionsBar, { useCollections } from '../components/library/CollectionsBar';
 import { queueActions } from '../lib/queue';
@@ -112,8 +113,7 @@ function DocCard({ doc, view, onChange, onRemove, onEdit, savedOffline, albums =
         await offline.remove(doc.id);
         await patch({ offline: false }, 'Removed from offline downloads');
       } else {
-        const pkg = await api.documents.package(doc.id);
-        await offline.save(pkg);
+        await saveBookOffline(doc.id);
         await patch({ offline: true }, `“${doc.title}” is available offline`);
       }
     } catch (err) { notify(err.message, 'error'); } finally { setBusy(false); }
@@ -308,7 +308,7 @@ export default function LibraryPage() {
         </div>
       )}
 
-      {tab !== 'audiobooks' && !query && !tag && <Suggestions docs={all} rec={rec.data} category={category} onCategory={setCategory} />}
+      {!['audiobooks', 'favorites', 'offline'].includes(tab) && !activeCol && !query && !tag && <Suggestions docs={all} rec={rec.data} category={category} onCategory={setCategory} />}
 
       {docs.error && <ErrorState error={docs.error} onRetry={docs.reload} />}
 

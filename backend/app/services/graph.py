@@ -19,7 +19,7 @@ def build(docs: list[Document], max_nodes: int = 40, per_doc_phrases: int = 24) 
     units: list[tuple[Document, int, int, str, str]] = []  # (doc, chapter, paragraph, chapter_title, lowercase text)
     phrases_by_doc: dict[str, list[str]] = {}
     for d in docs:
-        text = "\n\n".join(c.content for c in d.chapters)
+        text = "\n\n".join(c.prose for c in d.chapters)
         phrases_by_doc[d.id] = [p for p in nlp.key_phrases(text, per_doc_phrases) if 3 <= len(p) <= 40]
         for ci, pi, title, para in provenance._paragraph_units(d):
             units.append((d, ci, pi, title, para.lower()))

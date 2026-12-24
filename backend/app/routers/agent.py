@@ -1,8 +1,11 @@
 """Vibe — the reading agent: chat, daily briefing, what it knows about you, and your controls over it."""
 from fastapi import APIRouter, HTTPException, Query
 
+from ..database import SessionLocal
 from ..deps import DB, CurrentUser, get_owned_document
+from ..models import User
 from ..schemas import AgentChatIn, AgentCheckinIn, AgentEventIn, AgentSettingsIn
+from ..services import sse
 from ..services.agent import briefing, empathy, gateway, memory, orchestrator, profile
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -22,6 +25,26 @@ def agent_chat(body: AgentChatIn, user: CurrentUser, db: DB):
         history=[t.model_dump() for t in body.history], tz_offset=body.tz_offset, session_minutes=body.session_minutes,
         reply_language=body.reply_language,
     )
+
+
+@router.post("/chat/stream")
+def agent_chat_stream(body: AgentChatIn, user: CurrentUser, db: DB):
+    """The same reply as /chat, written live: `delta`, `reset`, `status` events and a final `done` that carries the full result."""
+    if body.document_id:
+        get_owned_document(db, user, body.document_id)
+    user_id = user.id
+
+    def work(emit):
+        with SessionLocal() as own:
+            me = own.get(User, user_id)
+            result = orchestrator.respond(
+                own, me, message=body.message.strip(), document=get_owned_document(own, me, body.document_id) if body.document_id else None,
+                chapter_index=body.chapter_index, selection=body.selection, history=[t.model_dump() for t in body.history], tz_offset=body.tz_offset,
+                session_minutes=body.session_minutes, reply_language=body.reply_language, emit=emit,
+            )
+            emit({"type": "done", **result})
+
+    return sse.stream(work)
 
 
 @router.get("/briefing")

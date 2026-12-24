@@ -4,12 +4,12 @@ from __future__ import annotations
 import hashlib
 import random
 
-from sqlalchemy import select
+from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
-from ..models import Chapter, Document
-from . import covers, extraction, jobs, nlp, storage
+from ..models import Chapter, Document, DocumentAsset
+from . import assets, blocks, covers, extraction, jobs, library_search, nlp, storage
 
 COLORS = ["coral", "blue", "lavender", "amber", "green", "rose"]
 
@@ -21,6 +21,7 @@ def _title_from_filename(filename: str) -> str:
 
 def write_chapters(db: Session, doc: Document, chapters: list[extraction.ExtractedChapter]) -> None:
     doc.chapters.clear()
+    doc.index_version = None  # the old passages describe the old text
     db.flush()
     for i, ch in enumerate(chapters):
         doc.chapters.append(Chapter(position=i, title=ch.title[:300], content=ch.content, word_count=ch.word_count,
@@ -29,9 +30,9 @@ def write_chapters(db: Session, doc: Document, chapters: list[extraction.Extract
 
 
 def describe(chapters: list[extraction.ExtractedChapter]) -> tuple[str, list[str]]:
-    text = "\n\n".join(c.content for c in chapters[:3])[:200_000]
+    text = "\n\n".join(blocks.prose(c.content) for c in chapters[:3])[:200_000]
     lead = nlp.top_sentences(text, 2)
-    sample = "\n\n".join(c.content[:20_000] for c in chapters[:40])  # bounded work for huge files
+    sample = "\n\n".join(blocks.prose(c.content)[:20_000] for c in chapters[:40])  # bounded work for huge files
     tags = [t for t in nlp.key_phrases(sample, 4) if len(t) < 24][:3]
     return " ".join(lead)[:600], tags
 
@@ -98,6 +99,18 @@ def mark_duplicate(db: Session, doc: Document, digest: str) -> None:
     doc.duplicate_of = earlier.id if earlier else None
 
 
+def _asset_sink(db: Session, document_id: str) -> assets.AssetSink:
+    """Stores each picture as soon as it is found, so a book full of them never sits in memory."""
+    db.execute(delete(DocumentAsset).where(DocumentAsset.document_id == document_id))
+    db.commit()
+
+    def store(asset_id, media_type, width, height, data):
+        db.execute(insert(DocumentAsset).values(id=asset_id, document_id=document_id, media_type=media_type, width=width, height=height, data=data))
+        db.commit()
+
+    return assets.AssetSink(store)
+
+
 def _process(ctx: jobs.JobContext, document_id: str, filename: str) -> dict:
     ctx.update("Reading file", 10)
     with SessionLocal() as db:
@@ -109,8 +122,10 @@ def _process(ctx: jobs.JobContext, document_id: str, filename: str) -> dict:
         db.commit()  # release the write lock before the progress updater (another connection) writes the same job
         ctx.update("Extracting text", 30)
         try:
-            extracted = extraction.extract(filename, path)  # reads from disk; large files are never loaded whole
+            sink = _asset_sink(db, doc.id)
+            extracted = extraction.extract(filename, path, sink)  # reads from disk; large files are never loaded whole
         except extraction.ExtractionError as exc:
+            db.execute(delete(DocumentAsset).where(DocumentAsset.document_id == doc.id))
             doc.status, doc.error, doc.author = "failed", str(exc), "—"
             db.commit()
             raise
@@ -142,8 +157,9 @@ def _process(ctx: jobs.JobContext, document_id: str, filename: str) -> dict:
         doc.error = None
         db.commit()
         ctx.update("Building search index", 95)
+        library_search.index_document(db, doc)
         return {"document_id": doc.id, "chapters": len(extracted.chapters), "words": doc.word_count,
-                "title": doc.title, "truncated": extracted.truncated, "duplicate_of": doc.duplicate_of}
+                "title": doc.title, "pictures": sink.count, "pictures_left_out": sink.skipped, "truncated": extracted.truncated, "duplicate_of": doc.duplicate_of}
 
 
 def create_from_text(db: Session, owner_id: str, title: str, author: str, content: str, doc_type: str, tags: list[str]) -> Document:
@@ -163,5 +179,6 @@ def create_from_text(db: Session, owner_id: str, title: str, author: str, conten
     if not tags:
         doc.tags = auto_tags
     db.commit()
+    library_search.index_document(db, doc)
     db.refresh(doc)
     return doc

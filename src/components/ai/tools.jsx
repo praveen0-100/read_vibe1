@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
-import { speak } from '../../lib/speech';
+import { sayAloud } from '../../lib/sayAloud';
 import { ErrorState, RichText, Segmented } from '../ui';
 import AIMeaning from './AIMeaning';
 
@@ -173,7 +173,7 @@ export function ExplainView({ ctx, saveNote }) {
             <section><div className="summary-label">RELATED IN THE TEXT</div>{r.related_passages.map((p, i) => <blockquote key={i} className="ai-quote">{p}</blockquote>)}</section>
           )}
           <ResultActions copyText={r.explanation} onRegenerate={() => go()}
-            extra={<button className="secondary-button small" onClick={() => speak(r.explanation.replace(/\*/g, ''))}><Volume2 size={13} /> Listen</button>}
+            extra={<button className="secondary-button small" onClick={() => sayAloud(r.explanation)}><Volume2 size={13} /> Listen</button>}
             onSave={() => saveNote({ title: `Explained (${mode}): ${text.slice(0, 60)}`, quote: text, content: r.explanation, category: 'AI Insight', note_type: 'explanation', ai_payload: r })} />
         </div>
       )}
@@ -188,7 +188,7 @@ export function DefineView({ ctx, saveNote }) {
   const go = () => term.trim() && run(() => api.ai.define(term.trim(), ctx.documentId));
   useEffect(() => { if (term) go(); }, []); // eslint-disable-line
   const r = state.data;
-  const playAudio = () => { if (r?.audio) new Audio(r.audio).play().catch(() => speak(r.term)); else speak(r.term); };
+  const playAudio = () => { if (r?.audio) new Audio(r.audio).play().catch(() => sayAloud(r.term)); else sayAloud(r.term); };
   return (
     <div className="ai-view">
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); go(); }}>

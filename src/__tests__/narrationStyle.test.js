@@ -26,6 +26,18 @@ describe('narration tone', () => {
   });
 });
 
+describe('human voices', () => {
+  it('are on by default, and turning them off is a different recording', () => {
+    setNarrationStyle({});
+    const on = styleKey();
+    expect(withStyle(null).human).toBe(true);
+    setNarrationStyle({ human: false });
+    expect(withStyle(null).human).toBe(false);
+    expect(styleKey()).not.toBe(on);
+    setNarrationStyle({});
+  });
+});
+
 describe('translation chunking', () => {
   it('cuts long text at sentence ends, never above the limit, losing nothing', () => {
     const text = Array.from({ length: 120 }, (_, i) => `Sentence number ${i} is here.`).join(' ');

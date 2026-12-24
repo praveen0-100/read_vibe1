@@ -1,10 +1,11 @@
 // ─── ReadVibe application state ──────────────────────────────────────────────
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, invalidateCache, onUnauthorized, tokenStore } from '../api/client';
+import { api, invalidateCache, onSynced, onUnauthorized, outbox, tokenStore } from '../api/client';
 import { loadLocalPrefs, mergePrefs, resolveTheme, saveLocalPrefs, upgradePrefs } from '../lib/prefs';
 import { resolveMood } from '../lib/mood';
 import { resolveSkin } from '../lib/skins';
 import { setNarrationStyle } from '../lib/narrationStyle';
+import { configureSpeech } from '../lib/sayAloud';
 
 const AppCtx = createContext(null);
 const USER_KEY = 'rv.user';
@@ -117,6 +118,21 @@ export function AppProvider({ children }) {
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []);
 
+  // changes made offline: sent when the connection is back, when the app opens, and every half minute while some are waiting
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => { setWaiting(outbox.count()); return outbox.subscribe(setWaiting); }, [user?.id]);
+  useEffect(() => { if (online && authStatus === 'authed') outbox.flush(); }, [online, authStatus, user?.id]);
+  useEffect(() => {
+    if (!waiting || !online || authStatus !== 'authed') return undefined;
+    const t = setInterval(() => outbox.flush(), 30000);
+    return () => clearInterval(t);
+  }, [waiting, online, authStatus]);
+  useEffect(() => onSynced(({ sent, refused }) => {
+    refreshData();
+    if (sent) notify(`${sent} ${sent === 1 ? 'change' : 'changes'} made offline ${sent === 1 ? 'is' : 'are'} saved to your account`, 'success');
+    if (refused.length) notify(`${refused.length} offline ${refused.length === 1 ? 'change' : 'changes'} could not be saved: the book or note was removed elsewhere`, 'warning');
+  }), [refreshData, notify]);
+
   // ─── Session bootstrap ─────────────────────────────────────────────────────
   const finishLogin = useCallback((res) => {
     invalidateCache(); // never show the previous account's cached lists
@@ -209,6 +225,7 @@ export function AppProvider({ children }) {
 
   // the narrator's tone and pitch apply to every voice request
   setNarrationStyle(prefs.audio);
+  configureSpeech(prefs.audio);
 
   // ─── Apply theme & accessibility to <html> ─────────────────────────────────
   useEffect(() => {
@@ -243,8 +260,8 @@ export function AppProvider({ children }) {
     sidebarCollapsed, toggleSidebar,
     dataVersion, refreshData,
     jobs, loadJobs, trackJob,
-    online,
-  }), [ user, authStatus, auth, prefs, setPrefs, toasts, notify, notifyError, dismissToast, confirm, confirmState, closeConfirm, searchOpen, uploadOpen, ai, openAI, closeAI, sidebarCollapsed, toggleSidebar, dataVersion, refreshData, jobs, loadJobs, trackJob, online ]); // eslint-disable-line react-hooks/exhaustive-deps
+    online, waiting,
+  }), [ waiting, user, authStatus, auth, prefs, setPrefs, toasts, notify, notifyError, dismissToast, confirm, confirmState, closeConfirm, searchOpen, uploadOpen, ai, openAI, closeAI, sidebarCollapsed, toggleSidebar, dataVersion, refreshData, jobs, loadJobs, trackJob, online ]); // eslint-disable-line react-hooks/exhaustive-deps
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 

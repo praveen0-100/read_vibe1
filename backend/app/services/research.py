@@ -1,6 +1,7 @@
 """Research Studio: reference discovery, ranking, citation formatting, drafting and export."""
 from __future__ import annotations
 
+import html
 import io
 import logging
 import math
@@ -30,7 +31,8 @@ SECTION_TITLES = {
 def _clean(text: str | None) -> str | None:
     if not text:
         return None
-    return " ".join(re.sub(r"<[^>]+>", " ", text).split()) or None
+    text = html.unescape(html.unescape(text))  # Crossref sends "&amp;amp;" as well as "&amp;"
+    return " ".join(re.sub(r"</?[A-Za-z][^>]*>", " ", text).split()) or None
 
 
 def _semantic_scholar(query: str, limit: int, client: httpx.Client) -> list[dict]:
@@ -93,7 +95,7 @@ def _crossref(query: str, limit: int, client: httpx.Client) -> list[dict]:
             "title": _clean(title),
             "authors": authors,
             "year": year,
-            "venue": (item.get("container-title") or [None])[0],
+            "venue": _clean((item.get("container-title") or [None])[0]),
             "abstract": _clean(item.get("abstract")),
             "url": item.get("URL"),
             "doi": item.get("DOI"),

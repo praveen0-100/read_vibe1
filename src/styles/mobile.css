@@ -298,7 +298,7 @@
 
 /* ─── Read-aloud: spoken word, word menu ───────────────────────────────────── */
 ::highlight(rv-word) { background-color: color-mix(in srgb, var(--accent, #e8956f) 38%, transparent); color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--accent, #e8956f); text-underline-offset: 3px; }
-::highlight(rv-read) { color: color-mix(in srgb, currentColor 55%, transparent); }
+/* rv-read (words already spoken) keeps the normal text colour: fading it made the text unreadable on light pages */
 .word-menu > button.primary { background: var(--accent, #e8956f); color: #2b140a; font-weight: 600; padding: 7px 12px; }
 .word-menu > button.primary svg { color: currentColor; }
 .word-menu > button.primary:hover { filter: brightness(1.08); background: var(--accent, #e8956f); }

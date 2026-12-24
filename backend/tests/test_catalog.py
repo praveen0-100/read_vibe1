@@ -113,3 +113,13 @@ def test_slow_gutendex_hits_a_hard_deadline_then_falls_back(monkeypatch, pg_rows
     out = catalog._gutendex({"search": "alice"})
     assert time.time() - start < 1.0
     assert out["results"][0]["id"] == 11  # served from the static catalogue
+
+
+def test_a_loaded_catalogue_answers_without_the_long_wait(monkeypatch, pg_rows):
+    import time
+
+    monkeypatch.setattr(catalog, "GUTENDEX_QUICK", 0.2)
+    monkeypatch.setattr(catalog, "_get_json", lambda *a, **k: (time.sleep(2), {})[1])
+    start = time.time()
+    assert catalog._gutendex({"search": "alice"})["results"][0]["id"] == 11
+    assert time.time() - start < 1.0

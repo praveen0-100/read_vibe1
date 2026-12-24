@@ -1,9 +1,11 @@
 """Study notebook: notes, highlights and saved AI outputs in one place."""
+import hashlib
+
 from fastapi import APIRouter
 from fastapi.responses import Response
 from sqlalchemy import select
 
-from ..deps import DB, CurrentUser, get_owned, get_owned_document
+from ..deps import DB, CurrentUser, created_before, get_owned, get_owned_document, made_at, newer_than, stamp
 from ..models import Document, Highlight, Note
 from ..schemas import NoteCreate, NoteUpdate
 from ..serializers import highlight_out, note_out
@@ -46,16 +48,36 @@ def notebook(user: CurrentUser, db: DB):
 def create_note(body: NoteCreate, user: CurrentUser, db: DB):
     if body.document_id:
         get_owned_document(db, user, body.document_id)
-    n = Note(owner_id=user.id, **body.model_dump())
-    db.add(n)
-    db.commit()
+    n = created_before(db, Note, user, body.id)
+    if n is None:
+        n = Note(owner_id=user.id, **body.model_dump(exclude={"age", "id"}), **stamp(body))
+        db.add(n)
+        db.commit()
     return note_out(n, _titles(db, user.id).get(n.document_id))
+
+
+def _keep_both(db, n: Note, changes: dict, made) -> None:
+    """The note was edited elsewhere after this text was written offline. Neither text is thrown away: the older one becomes a note of its own."""
+    if changes.get("content") in (None, n.content):
+        return
+    copy_id = hashlib.sha256(f"{n.id}\n{changes['content']}".encode()).hexdigest()[:32]  # the same change sent twice makes one copy
+    if db.get(Note, copy_id) is None:
+        db.add(Note(id=copy_id, owner_id=n.owner_id, document_id=n.document_id, chapter_index=n.chapter_index, quote=n.quote, category=n.category,
+                    note_type=n.note_type, title=f"{(changes.get('title') or n.title)[:270]} (offline version)", content=changes["content"], created_at=made, updated_at=made))
+        db.commit()
 
 
 @router.patch("/{note_id}")
 def update_note(note_id: str, body: NoteUpdate, user: CurrentUser, db: DB):
     n = get_owned(db, Note, user, note_id, "Note")
-    for k, v in body.model_dump(exclude_unset=True).items():
+    made = made_at(body.age)
+    changes = body.model_dump(exclude_unset=True, exclude={"age"})
+    if newer_than(n, made):
+        _keep_both(db, n, changes, made)
+        return note_out(n, _titles(db, user.id).get(n.document_id))
+    if made:
+        n.updated_at = made
+    for k, v in changes.items():
         setattr(n, k, v)
     db.commit()
     return note_out(n, _titles(db, user.id).get(n.document_id))

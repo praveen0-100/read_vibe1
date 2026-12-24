@@ -361,7 +361,28 @@ html[data-theme='dark'] .ill { --ill-ink: #e4e4ff; --ill-device: #3b3b7c; --ill-
 @keyframes ill-spin { to { transform: rotate(360deg); } }
 @keyframes ill-prog { 0% { transform: scaleX(.12); } 70% { transform: scaleX(.92); } 100% { transform: scaleX(.12); } }
 @keyframes ill-eq { from { transform: scaleY(.45); } to { transform: scaleY(1.1); } }
+/* The reading scene is alive: pages turn, the reader nods along, text writes itself on the screen, leaves sway.
+   Origins on .ill-leaf/.ill-head/.ill-page are in the shape's own drawing units (stem, neck, book spine). */
+.ill-reading .ill-float { animation-name: ill-drift; }
+.ill-reading .ill-leaf { transform-origin: 0 0; animation: ill-sway 5s ease-in-out infinite alternate; }
+.ill-reading .ill-leaf:nth-child(2) { animation-duration: 4.2s; animation-delay: -1.5s; }
+.ill-reading .ill-leaf:nth-child(3) { animation-duration: 5.8s; animation-delay: -3s; }
+.ill-reading .ill-head { transform-origin: 20px 22px; animation: ill-nod 6s ease-in-out infinite; }
+.ill-reading .ill-page { transform-origin: 40px 50px; animation: ill-page 6s ease-in-out infinite; }
+.ill-reading .ill-line { transform-box: fill-box; transform-origin: left center; animation: ill-write 6s ease-in-out infinite backwards; }
+.ill-reading .ill-pulse { transform-box: fill-box; transform-origin: center; animation: ill-pulse 3s ease-in-out infinite; }
+.ill-reading .ill-dot { transform-box: fill-box; transform-origin: center; animation: ill-dot 4s ease-in-out infinite; }
+.ill-reading .ill-dot:nth-of-type(2) { animation-delay: -1.4s; }
+.ill-reading .ill-dot:nth-of-type(3) { animation-delay: -2.7s; }
+@keyframes ill-drift { 0%, 100% { transform: translateY(3px); } 50% { transform: translateY(-6px); } }
+@keyframes ill-sway { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+@keyframes ill-nod { 0%, 100% { transform: rotate(-2deg); } 45% { transform: rotate(6deg); } 70% { transform: rotate(3deg); } }
+@keyframes ill-page { 0%, 55% { transform: scaleX(1); } 75%, 99.9% { transform: scaleX(-1); } 100% { transform: scaleX(1); } }
+@keyframes ill-write { 0% { transform: scaleX(0); } 18%, 88% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes ill-pulse { 50% { transform: scale(1.1); } }
+@keyframes ill-dot { 50% { transform: translateY(-7px) scale(1.3); opacity: .55; } }
 html[data-motion='reduced'] .ill * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .ill * { animation: none !important; } }
 
 .page-loader { flex-direction: column; gap: 6px; }
 .page-loader-row { display: inline-flex; align-items: center; gap: 10px; }
@@ -370,7 +391,7 @@ html[data-motion='reduced'] .ill * { animation: none !important; }
 .empty-state { padding: 36px 20px; }
 .error-state .error-art { flex: 0 0 auto; width: 120px; height: auto; margin: -8px 0; }
 @media (max-width: 560px) { .error-state:not(.compact) { flex-wrap: wrap; justify-content: center; text-align: center; } }
-.auth-art { position: relative; z-index: 1; margin: 22px 0 0; max-width: min(300px, 70%); }
+.auth-art { position: relative; z-index: 1; margin: 22px 0 auto; max-width: min(300px, 70%); }
 
 .getting-started { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 18px; padding: 22px 26px; margin-bottom: 18px; border-radius: var(--radius-xl); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-sm); overflow: hidden; }
 .getting-started::before { content: ''; position: absolute; right: -60px; top: -80px; width: 280px; height: 280px; border-radius: 50%; background: var(--accent-soft); opacity: .8; }

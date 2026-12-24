@@ -35,7 +35,7 @@ def _source_text(db, user, project: ResearchProject) -> str:
     for doc_id in project.source_document_ids or []:
         doc = db.get(Document, doc_id)
         if doc and doc.owner_id == user.id:
-            parts.append("\n\n".join(c.content for c in doc.chapters))
+            parts.append("\n\n".join(c.flat for c in doc.chapters))
     for page in ((project.workspace or {}).get("pages") or [])[:12]:  # captured web pages ground the draft too
         parts.append(f"{page['title']}\n{(page.get('text') or '')[:6000]}")
     return "\n\n".join(parts)

@@ -1,5 +1,7 @@
 import { withStyle } from '../lib/narrationStyle';
 import * as swr from '../lib/swrCache';
+import { createSseParser } from '../lib/sse';
+import { browserStorage, createOutbox, newId, unreachable } from '../lib/outbox';
 
 // ─── ReadVibe API client ──────────────────────────────────────────────────────
 // Thin, typed-error wrapper around fetch. Every request carries the JWT; a 401
@@ -154,9 +156,10 @@ export async function request(path, { method = 'GET', body, query, signal, raw =
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
     }
-    if (!canRetry || attempt >= RETRY_DELAYS.length) {
+    if (!canRetry || attempt >= RETRY_DELAYS.length || navigator.onLine === false) { // without a connection there is nothing to wait for
       setWaking(false);
       if (failure instanceof Response) { res = failure; break; }
+      if (navigator.onLine === false) throw new ApiError('You’re offline. This needs a connection.', 0);
       throw new ApiError('The ReadVibe server isn’t responding right now. It may be waking up — please try again in a few seconds.', 0);
     }
     setWaking(true);
@@ -176,6 +179,38 @@ export async function request(path, { method = 'GET', body, query, signal, raw =
   if (res.status === 204) return null;
   const type = res.headers.get('content-type') || '';
   return type.includes('application/json') ? res.json() : res.text();
+}
+
+/**
+ * POST that is answered with server-sent events: calls `onEvent` for each one, in order, and resolves with the last ("done") event.
+ * Aborting `signal` stops reading at once and rejects with an AbortError.
+ */
+export async function stream(path, body, onEvent, signal) {
+  const res = await request(path, { method: 'POST', body, raw: true, signal });
+  const reader = res.body.getReader();
+  const stop = () => reader.cancel().catch(() => {});
+  if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
+  const parser = createSseParser();
+  let last = null;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (done) break;
+      for (const event of parser(value)) {
+        if (event.type === 'error') throw new ApiError(event.message, 500);
+        onEvent(event);
+        last = event;
+      }
+    }
+  } catch (err) {
+    if (err instanceof ApiError || err.name === 'AbortError') throw err;
+    throw new ApiError('The connection was lost while the answer was being written. Please try again.', 0);
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
+  if (last?.type !== 'done') throw new ApiError('The answer stopped before it was finished. Please try again.', 0);
+  return last;
 }
 
 /** Upload with progress events (fetch has no upload progress). */
@@ -227,7 +262,7 @@ export const mediaUrl = (path) => `${API_BASE}${path}${path.includes('?') ? '&' 
 // Reads are de-duplicated while in flight and kept for a few seconds, so two components asking for the same list
 // (or a quick back-and-forth between pages) cost one round trip. Any write clears the cache.
 const READ_TTL = 15000;
-const NO_CACHE = /^\/(jobs|health|auth|tts|ai|agent)(\/|$|\?)/;
+const NO_CACHE = /^\/(jobs|health|auth|tts|ai|agent|library)(\/|$|\?)/;
 const reads = new Map(); // key -> { at, promise }
 export const invalidateCache = () => reads.clear();
 
@@ -295,6 +330,49 @@ const put = write('PUT');
 const patch = write('PATCH');
 const del = (p) => { if (peeking) return new Peek(false); invalidateCache(); return request(p, { method: 'DELETE' }); };
 
+// ─── Changes that also work offline ───────────────────────────────────────────
+const syncListeners = new Set();
+/** `fn({sent, refused})` after waiting changes reached the server. */
+export const onSynced = (fn) => { syncListeners.add(fn); return () => syncListeners.delete(fn); };
+export const outbox = createOutbox({
+  storage: browserStorage(),
+  account: () => swr.scopeOf(tokenStore.get()),
+  send: (op) => {
+    invalidateCache();
+    // a change that waited says how long ago it was made (not when: this device's clock may be wrong), so the newest edit wins
+    const body = op.n && op.body ? { ...op.body, age: Math.max(0, (Date.now() - Date.parse(op.at)) / 1000) } : op.body;
+    return request(op.path, { method: op.method, body });
+  },
+  onSynced: (result) => { invalidateCache(); syncListeners.forEach((fn) => fn(result)); },
+});
+const change = (op) => (peeking ? new Peek(false) : outbox.write(op));
+const createItem = (kind, path, data, item, doc) => {
+  const id = newId();
+  return change({ kind, action: 'create', id, doc, method: 'POST', path, body: { ...data, id }, item: { created_at: new Date().toISOString(), ...item, id } });
+};
+const updateItem = (kind, path, id, data) => change({ kind, action: 'update', id, method: 'PATCH', path, body: data, patch: data, item: { ...data, id } });
+const removeItem = (kind, path, id) => change({ kind, action: 'remove', id, method: 'DELETE', path, item: null });
+
+/** A read that shows this device's waiting changes, and answers from the last stored copy when the server is out of reach. */
+const readWithChanges = (path, fix, query) => {
+  const r = get(path, query);
+  if (r instanceof Peek) return r.hit ? new Peek(true, fix(r.data)) : r;
+  return r.catch((err) => {
+    const stored = unreachable(err) ? swr.peek(keyOf(path, query)) : undefined;
+    if (stored === undefined) throw err;
+    return stored;
+  }).then(async (data) => { await outbox.ready; return fix(data); });
+};
+const atWaitingPlace = (id) => (doc) => {
+  const p = doc && outbox.place(id);
+  return p ? { ...doc, current_chapter: p.chapter_index, scroll_ratio: p.scroll_ratio, last_mode: p.mode || doc.last_mode } : doc;
+};
+/** The stored copy of a document, at the place this device last read. */
+export const cachedDocument = (id) => atWaitingPlace(id)(cachedRead(`/documents/${id}`));
+
+/** Items made on this device do not know their book's title yet. */
+const withTitles = (list) => list.map((x) => (x.document_id && !x.document_title ? { ...x, document_title: cachedRead(`/documents/${x.document_id}`)?.title } : x));
+
 export const api = {
   health: () => get('/health'),
 
@@ -331,7 +409,7 @@ export const api = {
     list: (query) => get('/documents', query),
     tags: () => get('/documents/tags'),
     recommendations: () => get('/documents/recommendations'),
-    get: (id) => get(`/documents/${id}`),
+    get: (id) => { const r = get(`/documents/${id}`); return r instanceof Peek ? r : r.then(async (d) => { await outbox.ready; return atWaitingPlace(id)(d); }); },
     upload: (file, onProgress) => {
       const fd = new FormData();
       fd.append('file', file);
@@ -343,6 +421,7 @@ export const api = {
     remove: (id) => { if (!peeking) swr.drop(`/documents/${id}`); return del(`/documents/${id}`); },
     open: (id) => post(`/documents/${id}/open`),
     chapter: (id, index) => getCached(`/documents/${id}/chapters/${index}`),
+    assetUrl: (id, assetId) => mediaUrl(`/documents/${id}/assets/${assetId}`),
     package: (id) => get(`/documents/${id}/package`),
     downloadFile: (id) => download(`/documents/${id}/file`),
     render: (id) => get(`/documents/${id}/render`),
@@ -351,27 +430,27 @@ export const api = {
     outline: (id) => get(`/documents/${id}/outline`),
     setCover: (id, file) => { const fd = new FormData(); fd.append('file', file, file.name || 'cover'); return upload(`/documents/${id}/cover`, fd, undefined, 'PUT'); },
     removeCover: (id) => del(`/documents/${id}/cover`),
-    progress: (id, data) => put(`/documents/${id}/progress`, data),
+    progress: (id, data) => change({ kind: 'progress', action: 'update', doc: id, method: 'PUT', path: `/documents/${id}/progress`, body: data, item: {} }),
     search: (id, q) => get(`/documents/${id}/search`, { q }),
-    highlights: (id) => get(`/documents/${id}/highlights`),
-    addHighlight: (id, data) => post(`/documents/${id}/highlights`, data),
-    updateHighlight: (hid, data) => patch(`/documents/highlights/${hid}`, data),
-    removeHighlight: (hid) => del(`/documents/highlights/${hid}`),
+    highlights: (id) => readWithChanges(`/documents/${id}/highlights`, (l) => outbox.apply('highlight', l, id)),
+    addHighlight: (id, data) => createItem('highlight', `/documents/${id}/highlights`, data, { note: null, marks: {}, pinned: false, ...data, document_id: id }, id),
+    updateHighlight: (hid, data) => updateItem('highlight', `/documents/highlights/${hid}`, hid, data),
+    removeHighlight: (hid) => removeItem('highlight', `/documents/highlights/${hid}`, hid),
     sketches: (id, chapter) => get(`/documents/${id}/sketches`, { chapter }),
     addSketch: (id, data) => post(`/documents/${id}/sketches`, data),
     removeSketch: (sid) => del(`/documents/sketches/${sid}`),
     clearSketches: (id, chapter) => del(`/documents/${id}/sketches?chapter=${chapter}`),
-    bookmarks: (id) => get(`/documents/${id}/bookmarks`),
-    addBookmark: (id, data) => post(`/documents/${id}/bookmarks`, data),
-    removeBookmark: (bid) => del(`/documents/bookmarks/${bid}`),
+    bookmarks: (id) => readWithChanges(`/documents/${id}/bookmarks`, (l) => outbox.apply('bookmark', l, id)),
+    addBookmark: (id, data) => createItem('bookmark', `/documents/${id}/bookmarks`, data, { ...data, document_id: id }, id),
+    removeBookmark: (bid) => removeItem('bookmark', `/documents/bookmarks/${bid}`, bid),
   },
 
   notes: {
     list: (query) => get('/notes', query),
-    notebook: () => get('/notes/notebook'),
-    create: (data) => post('/notes', data),
-    update: (id, data) => patch(`/notes/${id}`, data),
-    remove: (id) => del(`/notes/${id}`),
+    notebook: () => readWithChanges('/notes/notebook', (d) => ({ ...d, notes: withTitles(outbox.apply('note', d.notes)), highlights: withTitles(outbox.apply('highlight', d.highlights)) })),
+    create: (data) => createItem('note', '/notes', data, { content: '', quote: null, category: 'Note', pinned: false, document_id: null, ...data, type: data.note_type || 'note' }, data.document_id || undefined),
+    update: (id, data) => updateItem('note', `/notes/${id}`, id, data),
+    remove: (id) => removeItem('note', `/notes/${id}`, id),
     exportMarkdown: () => download('/notes/export/markdown'),
   },
 
@@ -397,7 +476,7 @@ export const api = {
   tts: {
     status: () => get('/tts/status'),
     voices: () => get('/tts/voices'),
-    synthesize: (text, voice, raw) => { const delivery = withStyle(raw); return post('/tts/synthesize', { text, voice, emotion: delivery?.emotion, pitch_shift: delivery?.shift || 0, pace: delivery?.pace, energy: delivery?.energy, articulation: delivery?.articulation, language: delivery?.language, glossary: delivery?.glossary, natural: delivery?.natural, position: delivery?.position }); },
+    synthesize: (text, voice, raw) => { const delivery = withStyle(raw); return post('/tts/synthesize', { text, voice, emotion: delivery?.emotion, pitch_shift: delivery?.shift || 0, pace: delivery?.pace, energy: delivery?.energy, articulation: delivery?.articulation, language: delivery?.language, glossary: delivery?.glossary, natural: delivery?.natural, position: delivery?.position, human: delivery?.human !== false }); },
     languages: () => get('/tts/languages'),
     cast: (docId, names) => post(`/documents/${docId}/cast`, { names }),
   },
@@ -503,9 +582,17 @@ export const api = {
     },
   },
 
+  library: {
+    search: (q, query) => get('/library/search', { q, ...query }),
+    /** One question to every book (or `document_ids`): events `sources`, `delta`, `reset`, then `done`. */
+    ask: (data, onEvent, signal) => stream('/library/ask', data, onEvent, signal),
+  },
+
   agent: {
     status: () => get('/agent/status'),
     chat: (data) => request('/agent/chat', { method: 'POST', body: { tz_offset: new Date().getTimezoneOffset(), ...data } }),
+    /** The same reply written live: events `delta`, `reset`, `status`, then `done` with everything `chat` returns. */
+    chatLive: (data, onEvent, signal) => stream('/agent/chat/stream', { tz_offset: new Date().getTimezoneOffset(), ...data }, onEvent, signal),
     briefing: () => get('/agent/briefing', { tz_offset: new Date().getTimezoneOffset() }),
     profile: () => get('/agent/profile', { tz_offset: new Date().getTimezoneOffset() }),
     checkin: (mood) => request('/agent/checkin', { method: 'POST', body: { mood, tz_offset: new Date().getTimezoneOffset() } }),
@@ -545,6 +632,13 @@ export const api = {
     fromDocument: (document_id, count = 10) => post('/study/from-document', { document_id, count }),
     suspend: (id) => patch(`/study/cards/${id}`, { suspended: true }),
     remove: (id) => del(`/study/cards/${id}`),
+    coach: { // `today` is the reader's local date (lib/dates.js)
+      get: (today) => get('/study/coach', { today }),
+      save: (today, plan) => put(`/study/coach/plan?today=${today}`, plan),
+      remove: () => del('/study/coach/plan'),
+      tick: (today, id, done) => patch(`/study/coach/tasks/${id}?today=${today}`, { done }),
+      practice: (body) => post('/study/coach/practice', body),
+    },
   },
   quizzes: {
     list: () => get('/quizzes'),
@@ -553,7 +647,7 @@ export const api = {
     generate: (data) => post('/quizzes/generate', data),
     update: (id, data) => patch(`/quizzes/${id}`, data),
     aiEdit: (id, prompt) => post(`/quizzes/${id}/ai-edit`, { prompt }),
-    attempt: (id, score, total) => post(`/quizzes/${id}/attempts`, { score, total }),
+    attempt: (id, score, total, answers = []) => post(`/quizzes/${id}/attempts`, { score, total, answers }),
     remove: (id) => del(`/quizzes/${id}`),
   },
   playback: {

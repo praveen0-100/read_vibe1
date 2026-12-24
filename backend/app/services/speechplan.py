@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import languages
+from . import human_voices, languages
 
 # ─── Delivery controls ───────────────────────────────────────────────────────
 # (rate %, pitch Hz, volume %) deltas on top of the emotion preset
@@ -124,6 +124,8 @@ def apply_glossary(text: str, glossary: dict[str, str] | None) -> str:
 def voice_lang(voice: str) -> str | None:
     """Language code a voice id speaks, or None for multilingual voices (OpenAI, *Multilingual*) and unknown ids."""
     provider, _, name = voice.partition(":")
+    if provider in human_voices.LABELS:
+        return human_voices.lang_of(voice)
     if provider != "edge" or "Multilingual" in name:
         return None
     return name[:2].lower() if re.match(r"^[a-z]{2}-[A-Z]{2}-", name) else None
@@ -133,9 +135,9 @@ def resolve_voice(voice: str, lang: str, gender_hint: str | None = None) -> tupl
     """The voice to use for text in `lang`, and a note when it had to differ from the one requested.
     Falls back only to a voice of the *same* language; if none exists the requested voice is kept and the limitation reported."""
     spoken = voice_lang(voice)
-    if spoken is None or spoken == lang:
-        return voice, None
     target = languages.get(lang)
+    if spoken == lang or (spoken is None and not (voice.startswith("edge:") and lang != "en" and lang == target.code and target.voices)):
+        return voice, None
     if lang != target.code or not target.voices:
         return voice, f"No {target.name} voice is available; the text was read with {voice}, so pronunciation may be inaccurate."
     pick = target.voices[0][0]
@@ -189,7 +191,51 @@ def human_delta(text: str, position: str | None = None) -> tuple[int, int, int]:
         rate, pitch = rate + 2, pitch + 2
     if len(re.findall(r"[,;—–:]", text)) >= 3:
         rate -= 2
+    bare = text.strip()
+    if len(bare.split()) <= 4 and not bare.endswith("?"):
+        rate -= 4                         # a short sentence is there for effect: give it weight
+    if bare.startswith("(") and bare.rstrip(".").endswith(")"):
+        rate, pitch, vol = rate + 3, pitch - 2, vol - 5  # an aside, said more quietly
+    if bare.endswith(("...", "…")):
+        rate, pitch, vol = rate - 5, pitch - 1, vol - 4  # trails off
+    elif bare.endswith(":"):
+        rate -= 3                         # something is coming
     return rate, pitch, vol
+
+
+# ─── Sentences and the breaths between them ──────────────────────────────────
+_END = re.compile(r"[.!?।॥۔…]+[\"”’»)\]]*(?=\s)")
+_NOT_END = re.compile(r"(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|vs|etc|e\.g|i\.e|No|Fig|Vol|pp?|cf|al|Rs)|\b[A-Z]|\d)\.$")
+
+
+def sentence_spans(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each sentence. Abbreviations, initials and very short fragments stay with their neighbours."""
+    spans, start = [], 0
+    for m in _END.finditer(text):
+        if _NOT_END.search(text[start:m.end()]) or len(text[start:m.end()].strip()) < 6:
+            continue
+        spans.append((start, m.end()))
+        start = m.end() + len(text[m.end():]) - len(text[m.end():].lstrip())
+    if text[start:].strip():
+        if spans and len(text[start:].strip()) < 6:
+            spans[-1] = (spans[-1][0], len(text))
+        else:
+            spans.append((start, len(text)))
+    return spans
+
+
+def breath_ms(sentence: str, following: str) -> int:
+    """How long a reader rests after a sentence: longer after a question, a long sentence or one that trails off, shorter when the next
+    thought follows quickly. Always the same for the same sentences."""
+    h = int.from_bytes(__import__("hashlib").sha1((sentence + following[:20]).encode()).digest()[:2], "big")
+    ms = 470 + h % 181 - 90
+    words = len(sentence.split())
+    ms += 130 if words > 22 else 60 if words > 14 else -50 if words < 5 else 0
+    end = sentence.rstrip("\"”’»)] ")
+    ms += 150 if end.endswith("?") else 210 if end.endswith(("...", "…")) else 0
+    if len(following.split()) < 4:
+        ms -= 50
+    return max(340, min(900, ms))
 
 
 # ─── Symbols that make a voice stop or stumble ───────────────────────────────

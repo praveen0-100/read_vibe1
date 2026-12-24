@@ -167,7 +167,7 @@ export default function DecksPage() {
                 ? <p className="muted small">Your library is empty — upload a file instead.</p>
                 : ready.slice(0, 40).map((d) => (
                   <button key={d.id} className={`dc-doc ${(docId || ready[0].id) === d.id ? 'on' : ''}`} onClick={() => setDocId(d.id)} aria-pressed={(docId || ready[0].id) === d.id}>
-                    <FileText size={16} /><span><strong>{d.title}</strong><small>{d.author} · {d.chapter_count} sections</small></span>
+                    <FileText size={16} /><span><strong>{d.title}</strong><small>{d.author} · {d.chapter_count} {d.chapter_count === 1 ? 'section' : 'sections'}</small></span>
                   </button>
                 ))}
             </div>

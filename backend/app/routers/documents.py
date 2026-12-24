@@ -3,12 +3,12 @@ import re
 from typing import Literal
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, or_, select
 
 from ..config import get_settings
-from ..deps import DB, CurrentUser, get_owned, get_owned_document
-from ..models import Audiobook, Bookmark, Chapter, CollectionItem, Document, ExtractionReport, Highlight, ShareLink, Sketch, utcnow
+from ..deps import DB, CurrentUser, created_before, get_owned, get_owned_document, made_at, newer_than, stamp
+from ..models import Audiobook, Bookmark, Chapter, CollectionItem, Document, DocumentAsset, ExtractionReport, Highlight, ShareLink, Sketch, aware, utcnow
 from ..schemas import (
     BookmarkCreate,
     CastIn,
@@ -170,7 +170,18 @@ def offline_package(document_id: str, user: CurrentUser, db: DB):
         "chapters": [{"index": c.position, "title": c.title, "content": c.content} for c in doc.chapters],
         "highlights": [highlight_out(h) for h in db.scalars(select(Highlight).where(Highlight.document_id == doc.id))],
         "bookmarks": [bookmark_out(b) for b in db.scalars(select(Bookmark).where(Bookmark.document_id == doc.id))],
+        "assets": [{"id": a.id, "width": a.width, "height": a.height} for a in db.execute(select(DocumentAsset.id, DocumentAsset.width, DocumentAsset.height).where(DocumentAsset.document_id == doc.id))],
     }
+
+
+@router.get("/{document_id}/assets/{asset_id}")
+def get_asset(document_id: str, asset_id: str, user: CurrentUser, db: DB):
+    """One picture of a book. main.py locks SVGs down, because one opened as a page could otherwise run scripts."""
+    owned = select(DocumentAsset).join(Document, Document.id == DocumentAsset.document_id)
+    a = db.scalar(owned.where(DocumentAsset.id == asset_id, DocumentAsset.document_id == document_id, Document.owner_id == user.id))
+    if a is None:
+        raise HTTPException(status_code=404, detail="This picture is not available")
+    return Response(a.data, media_type=a.media_type, headers={"Cache-Control": "private, max-age=2592000, immutable"})
 
 
 @router.get("/{document_id}/outline")
@@ -264,6 +275,9 @@ def delete_cover(document_id: str, user: CurrentUser, db: DB):
 @router.put("/{document_id}/progress")
 def update_progress(document_id: str, body: ProgressUpdate, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, document_id)
+    made = made_at(body.age)
+    if made and doc.progress_at and aware(doc.progress_at) > made:  # read further on another device since then
+        return {"progress": doc.progress, "current_chapter": doc.current_chapter}
     total_words = doc.word_count or 1
     before = sum(c.word_count for c in doc.chapters[: body.chapter_index])
     current = doc.chapters[body.chapter_index].word_count if body.chapter_index < len(doc.chapters) else 0
@@ -271,7 +285,8 @@ def update_progress(document_id: str, body: ProgressUpdate, user: CurrentUser, d
     doc.current_chapter = min(body.chapter_index, max(0, len(doc.chapters) - 1))
     doc.scroll_ratio = body.scroll_ratio
     doc.progress = round(progress, 2)
-    doc.last_opened_at = utcnow()
+    doc.progress_at = made or utcnow()
+    doc.last_opened_at = max(doc.progress_at, aware(doc.last_opened_at)) if doc.last_opened_at else doc.progress_at
     if body.mode:
         doc.last_mode = body.mode
     db.commit()
@@ -285,15 +300,16 @@ def search_in_document(document_id: str, user: CurrentUser, db: DB, q: str = Que
     matches = []
     for ch in doc.chapters:
         title_hit = bool(pattern.search(ch.title))
-        for m in pattern.finditer(ch.content):
-            start, end = max(0, m.start() - 70), min(len(ch.content), m.end() + 70)
+        text = ch.flat
+        for m in pattern.finditer(text):
+            start, end = max(0, m.start() - 70), min(len(text), m.end() + 70)
             matches.append({
                 "chapter_index": ch.position,
                 "chapter_title": ch.title,
                 "offset": m.start(),
-                "before": ("…" if start else "") + ch.content[start : m.start()].replace("\n", " "),
+                "before": ("…" if start else "") + text[start : m.start()].replace("\n", " "),
                 "match": m.group(0),
-                "after": ch.content[m.end() : end].replace("\n", " ") + ("…" if end < len(ch.content) else ""),
+                "after": text[m.end() : end].replace("\n", " ") + ("…" if end < len(text) else ""),
             })
             if len(matches) >= 300:
                 break
@@ -313,7 +329,10 @@ def list_highlights(document_id: str, user: CurrentUser, db: DB):
 @router.post("/{document_id}/highlights", status_code=201)
 def create_highlight(document_id: str, body: HighlightCreate, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, document_id)
-    h = Highlight(owner_id=user.id, document_id=doc.id, **{**body.model_dump(exclude={"marks"}), "marks": body.marks.model_dump(exclude_none=True) if body.marks else {}})
+    if (h := created_before(db, Highlight, user, body.id)) is not None:
+        return highlight_out(h)
+    h = Highlight(owner_id=user.id, document_id=doc.id, **body.model_dump(exclude={"marks", "age", "id"}),
+                  marks=body.marks.model_dump(exclude_none=True) if body.marks else {}, **stamp(body))
     db.add(h)
     db.commit()
     return highlight_out(h)
@@ -322,7 +341,12 @@ def create_highlight(document_id: str, body: HighlightCreate, user: CurrentUser,
 @router.patch("/highlights/{highlight_id}")
 def update_highlight(highlight_id: str, body: HighlightUpdate, user: CurrentUser, db: DB):
     h = get_owned(db, Highlight, user, highlight_id, "Highlight")
-    for k, v in body.model_dump(exclude_unset=True).items():
+    made = made_at(body.age)
+    if newer_than(h, made):
+        return highlight_out(h)
+    if made:
+        h.updated_at = made
+    for k, v in body.model_dump(exclude_unset=True, exclude={"age"}).items():
         if k == "marks":
             v = {m: c for m, c in (v or {}).items() if c}  # a null colour removes that style
         setattr(h, k, v)
@@ -385,7 +409,9 @@ def list_bookmarks(document_id: str, user: CurrentUser, db: DB):
 @router.post("/{document_id}/bookmarks", status_code=201)
 def create_bookmark(document_id: str, body: BookmarkCreate, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, document_id)
-    b = Bookmark(owner_id=user.id, document_id=doc.id, **body.model_dump())
+    if (b := created_before(db, Bookmark, user, body.id)) is not None:
+        return bookmark_out(b)
+    b = Bookmark(owner_id=user.id, document_id=doc.id, **body.model_dump(exclude={"age", "id"}), **stamp(body))
     db.add(b)
     db.commit()
     return bookmark_out(b)
@@ -402,5 +428,5 @@ def delete_bookmark(bookmark_id: str, user: CurrentUser, db: DB):
 def cast_hints(doc_id: str, body: CastIn, user: CurrentUser, db: DB):
     """Which of these characters are men and which are women, from the whole document's own words (None = unclear)."""
     doc = get_owned_document(db, user, doc_id)
-    text = "\n".join(c.content for c in doc.chapters)[:1_500_000]
+    text = "\n".join(c.prose for c in doc.chapters)[:1_500_000]
     return {"hints": cast.hints(text, body.names)}

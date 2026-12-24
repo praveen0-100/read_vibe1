@@ -13,10 +13,11 @@ import { useQuery } from '../hooks/useAsync';
 import { formatBytes, initials, timeAgo } from '../lib/format';
 import { offline } from '../lib/offline';
 import { resetTips } from '../lib/featureGuides';
-import { READING_FONTS, resolveTheme } from '../lib/prefs';
+import { READER_TEMPLATES, READING_FONTS, resolveTheme } from '../lib/prefs';
 import { SKINS, SKIN_GROUPS, resolveSkin } from '../lib/skins';
 import { loadVoices, pickVoice, speak, speechSupported } from '../lib/speech';
 import CompanionSettings from '../components/agent/CompanionSettings';
+import HumanVoices from '../components/settings/HumanVoices';
 import AIEngine from '../components/settings/AIEngine';
 import { MoodGrid } from '../components/layout/MoodPicker';
 import { Field, Segmented, Slider, Switch } from '../components/ui';
@@ -139,6 +140,9 @@ function Reading() {
         <Segmented size="sm" value={r.width} onChange={(v) => set({ width: v })} label="Reading width" options={[{ value: 'narrow', label: 'Narrow' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'wide', label: 'Wide' }]} />
         <Segmented size="sm" value={r.align} onChange={(v) => set({ align: v })} label="Alignment" options={[{ value: 'left', label: 'Left' }, { value: 'justify', label: 'Justified' }]} />
       </Section>
+      <Section title="Reader template">
+        <Segmented size="sm" value={r.template} onChange={(v) => set({ template: v })} label="Reader, Zen and Vibe template" options={Object.entries(READER_TEMPLATES).map(([value, label]) => ({ value, label }))} />
+      </Section>
       <Section title="Page colour">
         <Segmented size="sm" value={r.paper} onChange={(v) => set({ paper: v })} label="Page colour" options={[{ value: 'paper', label: 'Paper' }, { value: 'sepia', label: 'Sepia' }, { value: 'night', label: 'Night' }, { value: 'contrast', label: 'High contrast' }]} />
         <div className={`reading-preview swatch-${r.paper}`} style={{ fontFamily: READING_FONTS[r.font].css, fontSize: r.fontSize, lineHeight: r.lineHeight, textAlign: r.align }}>
@@ -249,6 +253,7 @@ function AudioSettings() {
           })}
         </div>
       )}
+      {natural && <HumanVoices on={au.human !== false} onChange={(v) => setPrefs({ audio: { human: v } })} />}
       <Segmented size="sm" value={au.tone} onChange={(v) => setPrefs({ audio: { tone: v } })} label="Default tone" options={['Regular', 'Humor', 'Tough']} />
       <div className="voice-langs" role="group" aria-label="Narration tone">
         <div className="voice-langs-head"><strong>Narration tone</strong><small>How the narrator sounds while reading aloud. Applies to the page, the audiobook player and the audio overview.</small></div>

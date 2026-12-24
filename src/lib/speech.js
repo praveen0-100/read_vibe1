@@ -226,6 +226,7 @@ export class Narrator {
       this.spare ||= createPlayer();
       unlockAudio(this.spare);
     }
+    window.dispatchEvent(new Event('rv:narrating'));
     this.playing = true;
     this.speakCurrent();
   }
@@ -580,13 +581,14 @@ export class Narrator {
 }
 
 /** One-off speech (previews, read-aloud of a selection). Returns a cancel function. */
-export function speak(text, { rate = 1, pitch = 1, voice = null, onEnd } = {}) {
+export function speak(text, { rate = 1, pitch = 1, voice = null, lang = null, onEnd } = {}) {
   if (!speechSupported) return () => {};
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.rate = rate;
   u.pitch = pitch;
   if (voice) u.voice = voice;
+  if (lang) u.lang = lang;
   u.onend = () => onEnd?.();
   u.onerror = () => onEnd?.();
   window.speechSynthesis.speak(u);

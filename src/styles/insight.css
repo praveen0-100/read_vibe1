@@ -1,0 +1,237 @@
+/* ─── Ask library ─────────────────────────────────────────────────────────── */
+.ask-page { display: flex; flex-direction: column; max-width: 860px; min-height: 100%; }
+.ask-turns { flex: 1; display: grid; gap: 28px; align-content: start; padding-bottom: 20px; min-width: 0; }
+.ask-intro { display: grid; gap: 16px; }
+.ask-intro p { margin: 0; max-width: 62ch; color: var(--text-2); line-height: 1.6; }
+.ask-examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-examples .prompt-chip { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.ask-turn { display: grid; gap: 12px; min-width: 0; }
+.ask-turn > h2 { margin: 0; font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+.ask-turn > p { margin: 0; }
+.ask-answer { font-size: 15.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.ask-answer .rich-text p { margin: 0 0 10px; }
+.ask-answer.writing .rich-text > :last-child::after, .chat-bubble.writing .rich-text > :last-child::after {
+  content: ''; display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: -2px; border-radius: 2px; background: var(--accent); animation: ask-caret 1s steps(2) infinite;
+}
+@keyframes ask-caret { 50% { opacity: 0; } }
+.ask-wait { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13.5px; }
+.cite { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; margin: 0 2px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-text); font: 700 11px/1 var(--font-ui); vertical-align: 2px; }
+.cite:hover { background: var(--accent); color: var(--on-accent); }
+.ask-sources { display: grid; gap: 8px; min-width: 0; }
+.ask-sources header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.ask-sources ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ask-source { width: 100%; display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); scroll-margin: 120px; }
+.ask-source:hover { border-color: var(--line-2); }
+.ask-source.marked { border-color: var(--accent); }
+.ask-source > b { flex: none; min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; }
+.ask-source > span { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.ask-source strong { font-size: 13.5px; }
+.ask-source small { color: var(--muted); font-size: 12px; }
+.ask-source q { quotes: none; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.ask-actions { display: flex; gap: 16px; flex-wrap: wrap; }
+.ask-form { position: sticky; bottom: 12px; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end; padding: 12px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow); }
+.ask-form { box-shadow: var(--shadow), 0 80px 0 0 var(--bg), 0 160px 0 0 var(--bg); } /* nothing shows between the box and the bottom of the screen */
+.ask-form textarea { grid-column: 1 / -1; width: 100%; min-height: 40px; max-height: 160px; field-sizing: content; resize: none; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; line-height: 1.5; padding: 6px; outline: none; }
+.ask-form:focus-within { border-color: var(--accent); }
+.ask-scope { justify-self: start; max-width: 100%; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel-2); color: var(--text-2); font-size: 12.5px; }
+.ask-scope span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-scope svg { flex: none; }
+.ask-send { min-width: 44px; min-height: 40px; padding: 0 12px; justify-content: center; }
+.ask-books { display: grid; gap: 4px; margin-top: 10px; max-height: min(46vh, 380px); overflow-y: auto; }
+.ask-books button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border-radius: 10px; min-width: 0; }
+.ask-books button:hover, .ask-books button.on { background: var(--panel-2); }
+.ask-books i { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; border: 1.5px solid var(--line-2); }
+.ask-books .on i { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ask-books span { min-width: 0; display: grid; overflow-wrap: anywhere; font-size: 13.5px; }
+.ask-books small { color: var(--muted); }
+.chat-bubble.loading small { align-self: center; color: var(--muted); }
+.citation-tag { max-width: 100%; }
+.citation-tag > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.citation-tag > svg { flex: none; }
+@media (max-width: 760px) { .ask-form { bottom: calc(var(--dock-h, 0px) + 8px); } }
+@media (prefers-reduced-motion: reduce) { .ask-answer.writing .rich-text > :last-child::after, .chat-bubble.writing .rich-text > :last-child::after { animation: none; } }
+
+/* ─── Study coach ─────────────────────────────────────────────────────────── */
+.co { display: grid; gap: 32px; max-width: 860px; min-width: 0; }
+.co h2 { margin: 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.co h3 { margin: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.co p { margin: 0; line-height: 1.55; }
+.co ul, .co ol { list-style: none; margin: 0; padding: 0; }
+.co-plan { display: grid; gap: 14px; min-width: 0; padding: clamp(16px, 3vw, 24px); border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+.co-plan > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+.co-count { display: grid; justify-items: center; padding-right: 16px; border-right: 1px solid var(--line); }
+.co-count b { font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.co-count small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.co-title { min-width: 0; display: grid; gap: 2px; font-size: 13.5px; }
+.co-tools { display: flex; gap: 4px; }
+.co-short { padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13.5px; }
+.co-tasks { display: grid; }
+.co-tasks li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.co-tasks li + li { border-top: 1px solid var(--line); }
+.co-tick { flex: none; width: 44px; height: 44px; display: grid; place-items: center; position: relative; color: var(--on-accent); }
+.co-tick::before { content: ''; position: absolute; inset: 11px; border-radius: 7px; border: 1.5px solid var(--line-2); }
+.co-tick svg { position: relative; }
+.done > .co-tick::before { background: var(--accent); border-color: var(--accent); }
+.co-task { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 8px 11px 4px; text-align: left; border-radius: 10px; }
+.co-task:hover:not(:disabled) { background: var(--panel-2); }
+.co-task > svg { color: var(--accent-text); }
+.co-task span { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.co-task strong { font-size: 14.5px; line-height: 1.35; }
+.co-task small, .co-task em { color: var(--muted); font-size: 12.5px; font-style: normal; }
+.co-task em, .co-ahead em { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.done > .co-task strong { text-decoration: line-through; color: var(--muted); }
+.co-ahead summary { cursor: pointer; min-height: 40px; display: list-item; align-content: center; font-size: 13.5px; color: var(--text-2); }
+.co-ahead li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
+.co-ahead li span { overflow-wrap: anywhere; color: var(--text-2); }
+.co-ahead em { font-style: normal; color: var(--muted); }
+.co-ahead p { padding-top: 10px; font-size: 12.5px; }
+.co-weak { display: grid; gap: 14px; min-width: 0; }
+.co-weak ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.co-weak li { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.co-weak li small { overflow-wrap: anywhere; }
+.co-topic { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.co-topic span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.co-weak blockquote { margin: 0; padding: 0; border: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.co-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+.co-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.co-books { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
+.co-books legend { padding: 0 0 6px; font-size: 13px; }
+.co-books button { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 10px; border-radius: 10px; text-align: left; min-width: 0; }
+.co-books button:hover, .co-books .on { background: var(--panel-2); }
+.co-books i { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; border: 1.5px solid var(--line-2); font: 700 11px/1 var(--font-ui); }
+.co-books .on i { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.co-books span { min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+@media (max-width: 480px) {
+  .co-plan > header { gap: 12px; }
+  .co-count { padding-right: 12px; }
+  .co-ahead li { grid-template-columns: minmax(0, 1fr) auto; }
+  .co-ahead li span { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Gradient headings are painted only inside their own box: leave room for the tails of g, y and p. */
+.topbar h1, .page-shell > header h1 { padding-bottom: .14em; margin-bottom: -.14em; }
+
+/* ─── Pictures, tables and equations inside a book ─────────────────────────── */
+html body .article-copy .book-block { margin: 1.5em 0; padding: 0; max-width: 100%; text-indent: 0; text-align: start; hyphens: manual; scroll-margin: 120px; }
+.book-block.reading-now { outline: 2px solid var(--paper-accent, var(--accent)); outline-offset: 6px; border-radius: 6px; }
+.book-image { display: grid; justify-items: center; gap: 10px; }
+.article-copy .book-image img { display: block; width: auto; max-width: 100%; height: auto; max-height: 80vh; object-fit: contain; border-radius: 4px; background: #fff; }
+html body .reader-page .book-image figcaption { max-width: 56ch; font-size: .82em; line-height: 1.45; text-align: center; opacity: .85; overflow-wrap: anywhere; }
+.book-missing { display: inline-flex; align-items: center; gap: 8px; padding: 14px 16px; border: 1px dashed currentColor; border-radius: 8px; font-size: .85em; opacity: .8; }
+.book-table, .book-equation { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.book-table:focus-visible { outline: 2px solid var(--paper-accent, var(--accent)); outline-offset: 3px; }
+.article-copy .book-table table { display: table; overflow: visible; max-width: none; width: 100%; border-collapse: collapse; font-size: .86em; line-height: 1.45; }
+.article-copy .book-table :is(th, td) { min-width: 5.5em; padding: .55em .8em; text-align: start; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent); overflow-wrap: break-word; }
+.article-copy .book-table th { font-weight: 700; border-bottom-width: 2px; }
+.book-equation { padding: .3em 0; text-align: center; }
+.book-equation .katex-display { margin: 0; padding: .3em 2px; }
+.book-equation > code { font-size: .9em; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a page of the paged reader is a column of fixed height: a figure must fit on one */
+.mr-flow .book-image, .mr-flow .book-equation { break-inside: avoid; }
+.mr-flow .article-copy .book-image img { max-height: 58vh; max-height: 58dvh; }
+.mr-flow .article-copy .book-table tr { break-inside: avoid; }
+
+/* ─── Two languages side by side ───────────────────────────────────────────── */
+.duo-copy:not(.mr-flow *) { container-type: inline-size; }
+.duo { display: grid; gap: .35em; margin-bottom: 1.35em; }
+.duo-side { min-width: 0; }
+html body .reader-page .duo-copy .duo-side > :is(p, blockquote):not(.in-chapter-heading) { margin: 0; text-indent: 0; }
+.duo-copy .duo-side:not(.duo-main) { opacity: .74; font-size: .94em; }
+.duo-copy .duo-side:not(.duo-main):hover, .duo-copy .duo-side:not(.duo-main):focus-within { opacity: 1; }
+.duo-copy .duo-block > .duo-side:not(.duo-main):not(:only-child):has(.book-image) { display: none; }
+@container (min-width: 560px) {
+  .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 4cqw, 44px); padding-bottom: 1.1em; margin-bottom: 1.1em; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+  .duo:last-child { border-bottom: 0; }
+  .duo-block, .duo:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  .duo-copy .duo-side:not(.duo-main) { font-size: 1em; }
+}
+.tb-grid:has(.duo) { grid-template-columns: minmax(0, 1fr); }
+.tb-grid:has(.duo) .tb-side { position: static; }
+html body .reader-page .reading-inner:has(.duo) { max-width: min(100%, 1080px); }
+
+/* ─── Translation sheet ────────────────────────────────────────────────────── */
+.tr-pair { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.tr-body { display: grid; gap: 14px; }
+.tr-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.tr-line strong { min-width: 0; padding-top: 7px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; font-weight: 500; }
+.tr-main strong { font-size: 21px; line-height: 1.45; font-weight: 700; }
+.tr-say { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--accent-text); background: var(--panel-2); }
+.tr-body blockquote { margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line-2); display: grid; gap: 6px; font-size: 14px; line-height: 1.6; color: var(--text-2); font-style: normal; }
+.tr-body blockquote p { margin: 0; overflow-wrap: anywhere; }
+.tr-body .primary-button { justify-self: start; }
+
+/* The menu scrolls inside the sidebar on a short window; the page behind it never does. The side margin leaves room for the marker of the open page. */
+.sidebar-nav { min-height: 132px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; align-content: start; margin: 0 -14px; padding: 2px 14px; }
+.sidebar-bottom { padding-top: 10px; flex: none; }
+
+/* Long joined words (Tamil, Malayalam, German) never leave the page: Indian scripts get a smaller title and any title may break. */
+html body .reader-page .reading-inner h2, .mr-flow .mr-title { overflow-wrap: anywhere; }
+html body .reader-page .reading-inner:is(:lang(ta), :lang(te), :lang(ml), :lang(kn), :lang(hi), :lang(mr), :lang(bn), :lang(gu), :lang(pa), :lang(or)) h2 { font-size: clamp(1.45rem, 2.4vw, 2.1rem); line-height: 1.4; }
+
+/* Two columns need the width: beside a page in two languages, the right-hand panel moves below the text. */
+@media (min-width: 901px) {
+  html body .reader-page .reader-layout:has(.duo) { grid-template-columns: 180px minmax(0, 1fr); }
+  html body .reader-page .reader-layout:has(.duo) > :is(.context-rail, .zen-rail, .vibe-rail) { grid-column: 2; position: static; max-height: none; }
+  html body .reader-page .reader-layout:has(.duo) .reading-surface { padding-inline: clamp(20px, 3.4vw, 56px); }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  html body .reader-page .reader-layout:has(.duo) { grid-template-columns: minmax(0, 1fr); }
+  html body .reader-page .reader-layout:has(.duo) > :is(.context-rail, .zen-rail, .vibe-rail) { grid-column: 1; }
+}
+html body .reader-page.bookview .reader-layout:has(.duo) { grid-template-columns: minmax(0, 1fr); }
+
+/* A message never lands on the tips card: while the card is open, messages come in at the top. */
+body:has(.coach-tip) .toast-stack { bottom: auto !important; top: calc(20px + env(safe-area-inset-top)); }
+
+/* The shortcut letter in a mode tab needs a wide top bar; on anything narrower it pushed the label out of its tab. */
+@media (max-width: 1599px) { .ms-tab kbd { display: none; } }
+
+/* The menu of an existing highlight is narrower than the one for new text: give its three tabs the whole width. */
+.hl-popover .annotate-panel.compact { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
+.hl-popover .annotate-panel.compact .ap-back { display: none; }
+
+/* Home on a very small phone: the page has 12px sides there, so a full-width row may only reach out 12px. */
+@media (max-width: 360px) { .page-shell .am-row { margin-inline: -12px; padding-inline: 12px; scroll-padding-left: 12px; } }
+
+/* The generated jacket is only a stand-in: its title stays inside its own layer, under the real cover. */
+.hp-poster { isolation: isolate; }
+.hp-poster > .hp-tag { position: absolute; }
+
+/* Settings → Audio: human voices */
+.hv-switch { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; }
+.hv-switch input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+
+/* Original document: always black on white, whatever page style the reader uses */
+.original-pane .op-doc :is(h1, h2, h3, h4, h5, h6, p, td, li) { color: #1b1b1b !important; }
+
+/* Split view: the page and the original share the width, so the contents list and the side cards step aside */
+@media (min-width: 901px) {
+  .reader-page .reader-layout.is-split { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .reader-page .reader-layout.is-split > :is(.chapter-nav, .context-rail) { display: none; }
+  .reader-page .reader-layout.is-split > .reading-surface { padding-inline: clamp(18px, 3vw, 44px); }
+}
+
+/* The page view's "More" menu took its width from its small round button */
+.mr-bar .menu-wrap > .menu { width: max-content; min-width: min(230px, 80vw); max-width: min(320px, 86vw); }
+
+/* Generate audiobook: a long title is cut with dots instead of making the list scroll sideways */
+.gen-doc-list { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.gen-doc-item > span { min-width: 0; }
+.gen-doc-item strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Presentations: theme names under their colours, slide numbers clear of the slide title, icon beside its label */
+.dc-themes:not(.small) button { display: grid; grid-template-columns: 1fr; align-content: end; justify-items: center; min-height: 58px; padding: 32px 4px 7px; }
+.dc-themes:not(.small) button i:first-of-type { left: calc(50% - 21px); top: 7px; }
+.dc-themes:not(.small) button i:last-of-type { left: calc(50% - 1px); top: 7px; }
+.dc-themes:not(.small) button span { position: static; max-width: 100%; }
+.dc-themes:not(.small) button { height: 58px; }
+.deck-thumb .thumb-n { top: auto; bottom: 5px; left: auto; right: 5px; }
+.ins-field > span:has(> svg) { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Notebook: the book icon stands beside the title, not above it */
+.note-footer .text-button { white-space: nowrap; }
+.note-footer .text-button svg { display: inline-block; vertical-align: -1px; margin-right: 4px; }
+
+/* The mood panel opens upwards from the foot of the sidebar: never taller than the room above its button */
+@media (min-width: 1001px) { .mood-pop.up { max-height: calc(100vh - 150px); } }
+.mood-pop-head .text-button { justify-self: start; margin-top: 4px; }

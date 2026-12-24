@@ -102,7 +102,15 @@ class Settings(BaseSettings):
     transcribe_max_mb: int = 60  # the request is streamed to the server, but keep clips a sensible size
     transcribe_timeout_seconds: float = 1800.0
 
-    # Natural read-aloud voices: Microsoft neural voices (edge-tts) work with no key; add an OpenAI key to unlock its voices too.
+    # Natural read-aloud voices: Microsoft neural voices (edge-tts) work with no key. The most human voices (services/human_voices.py)
+    # take over by themselves when their key is set: Sarvam for Indian languages (https://dashboard.sarvam.ai), Gemini for all of them
+    # (the Gemini key above; free tier) and Orpheus on Groq for English (the Groq key above, once its terms are accepted).
+    human_voices: bool = True
+    sarvam_api_key: str | None = Field(default=None, validation_alias=AliasChoices("READVIBE_SARVAM_API_KEY", "SARVAM_API_KEY"))
+    sarvam_tts_model: str = "bulbul:v4-flash"
+    gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    groq_tts_model: str = "canopylabs/orpheus-v1-english"
+    # An OpenAI key unlocks its voices too.
     openai_api_key: str | None = None
     openai_tts_model: str = "gpt-4o-mini-tts"
 

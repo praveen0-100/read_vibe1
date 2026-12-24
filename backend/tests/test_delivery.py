@@ -47,7 +47,7 @@ def test_prosody_acts_the_emotion_and_the_punctuation():
 def test_tts_endpoint_delivers_emotion_and_caches_per_delivery(client, auth, monkeypatch):
     seen = []
 
-    async def fake_edge(text, voice, delivery):
+    async def fake_edge(text, voice, delivery, shown=None):
         seen.append(delivery)
         return b"ID3fake", tts._align(text, [(0, 200, text.split()[0])]), "ms"
 

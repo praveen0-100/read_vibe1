@@ -23,7 +23,7 @@ from ..schemas import LoginIn, PasswordChange, PreferencesUpdate, ProfileUpdate,
 from ..security import create_purpose_token, hash_password, needs_rehash, verify_password
 from ..serializers import document_out, highlight_out, iso, note_out, research_out, user_out
 from ..seed import DEMO_EMAIL, DEMO_PASSWORD
-from ..services import audit, google_auth, passwords, sessions, storage, throttle
+from ..services import audit, blocks, google_auth, passwords, sessions, storage, throttle
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 NO_PASSWORD = "!"  # never matches verify_password()
@@ -351,7 +351,7 @@ def export_data(user: CurrentUser, db: DB):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("readvibe-export.json", json.dumps(payload, indent=2))
         for d in docs:
-            text = "\n\n".join(f"## {c.title}\n\n{c.content}" for c in d.chapters)
+            text = "\n\n".join(f"## {c.title}\n\n{blocks.markdown(c.content)}" for c in d.chapters)
             zf.writestr(f"documents/{storage.safe_name(d.title)}.md", f"# {d.title}\n\n{text}")
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="readvibe-export.zip"'})

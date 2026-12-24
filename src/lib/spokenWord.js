@@ -49,7 +49,7 @@ export function wordAtPoint(x, y, root) {
     offset = r?.startOffset;
   }
   if (!node || node.nodeType !== Node.TEXT_NODE || !root?.contains(node)) return null;
-  const pEl = node.parentElement?.closest('[data-p]');
+  const pEl = node.parentElement?.closest('[data-p], [data-o]'); // data-o: the original side of a side-by-side page
   if (!pEl) return null;
 
   const text = node.data;
@@ -69,13 +69,25 @@ export function wordAtPoint(x, y, root) {
   before.selectNodeContents(pEl);
   before.setEnd(node, s);
   const start = before.toString().length;
-  return { p: Number(pEl.dataset.p), start, end: start + (e - s), word: text.slice(s, e), rect: hit };
+  const original = pEl.dataset.o != null;
+  return { p: Number(original ? pEl.dataset.o : pEl.dataset.p), original, start, end: start + (e - s), word: text.slice(s, e), rect: hit };
+}
+
+/** The sentence of `text` around `at`, cut to a readable length. */
+export function sentenceAt(text, at) {
+  let from = 0;
+  for (const m of text.matchAll(/[.!?।॥]+["”’')\]]*\s+/gu)) {
+    const end = m.index + m[0].length;
+    if (end > at) return text.slice(from, end).trim().slice(0, 600);
+    from = end;
+  }
+  return text.slice(from).trim().slice(0, 600);
 }
 
 /** Bounding box of the word at `charIndex` of paragraph `p` (null when the paragraph isn't rendered). */
 export function wordRect(root, p, charIndex) {
   const el = root?.querySelector(`[data-p="${p}"]`);
-  if (!el) return null;
+  if (!el || el.dataset.block) return null; // blocks are announced, not read word by word
   const [s, e] = wordBounds(el.textContent, charIndex);
   const rects = rangeFor(el, s, e).getClientRects();
   return rects[0] || null;
@@ -85,7 +97,7 @@ export function wordRect(root, p, charIndex) {
 export function showSpokenWord(root, p, charIndex) {
   if (!supportsHighlights) return;
   const el = root?.querySelector(`[data-p="${p}"]`);
-  if (!el) { clearSpokenWord(); return; }
+  if (!el || el.dataset.block) { clearSpokenWord(); return; }
   const [s, e] = wordBounds(el.textContent, charIndex);
   CSS.highlights.set('rv-word', new Highlight(rangeFor(el, s, e)));
   CSS.highlights.set('rv-read', new Highlight(rangeFor(el, 0, s)));

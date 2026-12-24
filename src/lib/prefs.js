@@ -14,7 +14,7 @@ export const DEFAULT_PREFS = {
     letterSpacing: 0, // em, 0–0.12
     aboutBook: true, // show a short "About this book" card the first time a book is opened
     align: 'justify', // left | justify
-    paper: 'paper', // white | paper | sepia | night | contrast
+    paper: 'white', // white | paper | sepia | night | contrast
     focusLine: false,
     ruler: false,
     brightnessOn: false, // in-app dimming, independent of the device brightness
@@ -24,8 +24,9 @@ export const DEFAULT_PREFS = {
     turnSpeed: 'normal', // fast | normal | slow — how long a tapped page turn takes
     pageSound: false, // a soft paper swish when a page turns
     pagedDesktop: false, // read page by page (with the curl) on wide screens too, not only on phones
-    styleV: 2, // bumps when the default page style changes, so a one-time migration can run
-    bookStyle: 'encyclopedia', // encyclopedia | classic — typography and page furniture of the paged reader
+    styleV: 3, // bumps when the default page style changes, so a one-time migration can run
+    template: 'graphite', // graphite | ink | forest | scenic, see READER_TEMPLATES
+    bookStyle: 'textbook', // textbook | encyclopedia | classic | clean | storybook, see READING_STYLES
   },
   accessibility: {
     reducedMotion: false,
@@ -41,6 +42,7 @@ export const DEFAULT_PREFS = {
     autoRead: false, // start reading aloud as soon as a book opens
     voice: '',
     engine: 'natural', // natural (neural voices from the server) | device (the browser's own voices)
+    human: true, // let a human voice (Sarvam, Gemini, Orpheus) stand in for the free one when the server has one
     naturalVoice: 'edge:en-US-AvaMultilingualNeural',
     langVoices: {}, // chosen natural voice per language code, e.g. { ta: 'edge:ta-IN-ValluvarNeural' }
     overviewLang: 'ta', // language the Audio Overview opens with (Southern languages first)
@@ -71,10 +73,23 @@ function deepMerge(base, patch) {
 // saved a reading setup; apply it once to saved settings that predate `styleV` 2.
 const ENCYCLOPEDIA = { styleV: 2, bookStyle: 'encyclopedia', font: 'sourcesans', fontSize: 17, lineHeight: 1.42, align: 'justify' };
 
+// Version 3: the Reader moved to the Textbook page, once, for everyone; the other styles stay one tap away. What a reader set for their
+// eyes is kept: night or high-contrast paper, a readability font, and a text size they changed themselves.
+const toTextbook = (r) => {
+  const { label, ...textbook } = READING_STYLES.textbook;
+  const before = READING_STYLES[r.bookStyle] || READING_STYLES.encyclopedia;
+  const next = { ...r, ...textbook, styleV: 3 };
+  if (['night', 'contrast'].includes(r.paper)) next.paper = r.paper;
+  if (['lexend', 'hyperlegible', 'dyslexic'].includes(r.font)) next.font = r.font;
+  if (r.fontSize && r.fontSize !== before.fontSize) next.fontSize = r.fontSize;
+  return next;
+};
+
 /** Upgrade a *stored* preferences object (localStorage or the server copy) — never a partial patch from the UI. */
-export const upgradePrefs = (p) => (p?.reading && typeof p.reading === 'object' && !(p.reading.styleV >= 2)
-  ? { ...p, reading: { ...p.reading, ...ENCYCLOPEDIA } }
-  : p);
+export const upgradePrefs = (p) => {
+  if (!p?.reading || typeof p.reading !== 'object' || p.reading.styleV >= 3) return p;
+  return { ...p, reading: toTextbook(p.reading.styleV >= 2 ? p.reading : { ...p.reading, ...ENCYCLOPEDIA }) };
+};
 
 export const mergePrefs = (...layers) => layers.reduce((acc, l) => deepMerge(acc, l), DEFAULT_PREFS);
 
@@ -106,10 +121,20 @@ export const READING_FONTS = {
 
 // One tap re-types the whole page. Clean = airy sans on white (minimal reader); Storybook = cream page, Baskerville serif, drop cap.
 export const READING_STYLES = {
+  textbook: { label: 'Textbook', bookStyle: 'textbook', font: 'sourcesans', fontSize: 17, lineHeight: 1.45, align: 'justify', paper: 'white', paragraphSpacing: 0.8 },
   encyclopedia: { label: 'Encyclopedia', bookStyle: 'encyclopedia', font: 'sourcesans', fontSize: 17, lineHeight: 1.42, align: 'justify', paragraphSpacing: 1.1 },
   classic: { label: 'Classic novel', bookStyle: 'classic', font: 'serif', fontSize: 18, lineHeight: 1.75, align: 'left', paragraphSpacing: 1.1 },
   clean: { label: 'Clean', bookStyle: 'clean', font: 'jakarta', fontSize: 17, lineHeight: 1.62, align: 'justify', paper: 'white', paragraphSpacing: 1.2 },
   storybook: { label: 'Storybook', bookStyle: 'storybook', font: 'baskerville', fontSize: 18, lineHeight: 1.8, align: 'left', paper: 'paper', paragraphSpacing: 1.3 },
+};
+
+// One look for the background and page across Reader, Zen and Vibe (styles/templates.css). Scenic keeps the illustrated scenes.
+export const READER_TEMPLATES = { graphite: 'Graphite', ink: 'Paper and ink', forest: 'Forest', scenic: 'Scenic' };
+
+/** Class names for the reader root; empty for Scenic. An unknown saved value falls back to the default template. */
+export const templateClass = (id) => {
+  const t = Object.hasOwn(READER_TEMPLATES, id ?? '') ? id : DEFAULT_PREFS.reading.template;
+  return t === 'scenic' ? '' : `tpl tpl-${t}`;
 };
 
 export const READING_WIDTHS = { narrow: '34rem', comfortable: '42rem', wide: '52rem' };

@@ -1,0 +1,160 @@
+/* ─── Textbook reading style ──────────────────────────────────────────────────
+   After the "dashboard textbook" reference: numbered tab and thick rule, heavy headline, bold lede over a short bar, dot-marked
+   headings and capped panels, in one of four inks per section. Reader mode only; Zen and Vibe keep their own calm page.
+   --tb-ink fills bars and discs, --tb-on is text on it, --tb-label is the same hue dark (or light) enough for small text on the page. */
+.tb-ink-0 { --tb-ink: #ea1340; --tb-on: #fff; --tb-label: #a80a2a; }
+.tb-ink-1 { --tb-ink: #f58f0f; --tb-on: #241400; --tb-label: #7d4500; }
+.tb-ink-2 { --tb-ink: #007f8c; --tb-on: #fff; --tb-label: #005e68; }
+.tb-ink-3 { --tb-ink: #6b4fa1; --tb-on: #fff; --tb-label: #543a87; }
+:is(.paper-night, .paper-contrast).book-tb, :is(.paper-night, .paper-contrast) .tb-page { --tb-label: color-mix(in srgb, var(--tb-ink) 55%, #fff); }
+.tb-page, .book-tb { --tb-tint: color-mix(in srgb, var(--tb-ink) 14%, var(--paper-bg)); --tb-head: Arial, 'Liberation Sans', Helvetica, 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Malayalam', sans-serif; --paper-accent: var(--tb-ink); }
+
+/* The page takes the room of the right-hand rail: its cards move into the page as panels. */
+html body .reader-page.mode-reader.rs-textbook .reading-surface { padding: clamp(18px, 2.6vw, 36px) clamp(16px, 3vw, 44px) clamp(20px, 3vw, 36px); }
+html body .reader-page.mode-reader.rs-textbook .reading-inner { max-width: calc(var(--read-width, 42rem) + 24rem); container: textbook / inline-size; }
+@media (min-width: 1101px) { html body .reader-page.mode-reader.rs-textbook:not(.bookview) .reader-layout { grid-template-columns: 200px minmax(0, 1fr); } }
+@media (max-width: 1100px) { html body .reader-page.mode-reader.rs-textbook .reader-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* running head */
+.tb-run { display: flex; align-items: center; gap: 12px; padding-bottom: 9px; border-bottom: 5px solid var(--tb-ink); font: 13px/1.3 var(--tb-head); color: var(--paper-text); }
+.tb-num { flex: none; min-width: 38px; padding: 6px 10px; border-radius: 7px; background: var(--tb-ink); color: var(--tb-on); text-align: center; font-variant-numeric: tabular-nums; }
+.tb-where { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-where em { margin-left: 6px; font-style: normal; color: var(--tb-label); }
+.tb-book { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--paper-muted); }
+
+/* columns */
+.tb-grid { display: grid; gap: 24px; margin-top: 20px; }
+.tb-main { min-width: 0; }
+@container textbook (min-width: 640px) {
+  .tb-grid { grid-template-columns: minmax(0, 1fr) minmax(230px, 37%); }
+  /* a long section outruns the panels: they scroll by, then stay in view above the page footer */
+  .tb-side { position: sticky; bottom: 72px; align-self: end; }
+}
+@container textbook (max-width: 460px) { .tb-book { display: none; } }
+
+/* headline, byline, lede, body */
+html body .reader-page .tb-page .tb-main > h2 { margin: 0 0 12px; text-align: left; font: 700 clamp(1.7rem, 7cqi, 3.1rem)/1.06 var(--tb-head); letter-spacing: -.02em; color: var(--paper-text); text-wrap: balance; overflow-wrap: break-word; }
+html body .reader-page .tb-page .tb-main > h2.long { font-size: clamp(1.35rem, 4.4cqi, 2rem); line-height: 1.15; }
+html body .reader-page .tb-page .tb-main > h2 em { display: block; margin-top: .3em; font-size: .5em; line-height: 1.25; font-style: normal; letter-spacing: 0; color: var(--tb-label); }
+html body .reader-page .tb-page .reading-meta { justify-content: flex-start; margin: 0 0 14px; padding: 0; border: 0; }
+html body .reader-page .tb-page .reading-meta::after { display: none; }
+html body .reader-page .tb-page .article-copy { padding-top: 0; }
+html body .reader-page .tb-page .article-copy p.lead { font-weight: 700; font-size: 1.12em; line-height: 1.38; text-align: left; hyphens: manual; }
+html body .reader-page .tb-page .article-copy p.lead::after { content: ''; display: block; width: 76px; height: 6px; margin-top: 10px; background: var(--tb-ink); }
+html body .reader-page .tb-page .article-copy .in-chapter-heading { margin: 1.3em 0 .5em; font: 700 1em/1.3 var(--tb-head); letter-spacing: 0; color: var(--paper-text); }
+html body .reader-page .tb-page .article-copy .in-chapter-heading::before { content: ''; display: inline-block; width: .72em; height: .72em; margin-right: .55em; border-radius: 50%; background: var(--tb-ink); }
+html body .reader-page .tb-page .article-copy blockquote { border-left: 4px solid var(--tb-ink); font-style: normal; font-weight: 600; font-size: 1em; }
+
+/* panels */
+.tb-side, .tb-end { display: grid; gap: 16px; align-content: start; }
+.tb-panel { min-width: 0; padding: 12px 16px 16px; border: 1px solid var(--paper-line); border-top: 8px solid var(--tb-ink); border-radius: 12px; background: var(--paper-bg); color: var(--paper-text); font: 14px/1.42 var(--tb-head); text-align: left; hyphens: manual; user-select: none; }
+.tb-panel.tb-tint { background: var(--tb-tint); }
+.tb-panel.tb-ink { border-top-color: var(--paper-text); }
+.tb-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.tb-panel h3 { margin: 0; font: 700 13px/1.25 'Source Sans 3', var(--tb-head); letter-spacing: .02em; text-transform: uppercase; color: var(--tb-label); }
+.tb-panel.tb-ink h3 { color: var(--paper-text); }
+.tb-panel p { margin: 0; color: inherit; }
+.tb-side .rail-empty.rail-empty { color: var(--paper-muted); }
+.tb-dots { display: flex; gap: 6px; }
+.tb-dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--paper-line); }
+.tb-dots i.on { background: var(--tb-ink); }
+
+.tb-stage { position: relative; display: grid; place-items: center; min-height: 250px; background: radial-gradient(circle closest-side at 50% 50%, color-mix(in srgb, var(--paper-bg) 62%, transparent) 98%, transparent); }
+.tb-stage.bare { min-height: 200px; }
+.tb-cover { width: 116px; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; box-shadow: 0 16px 22px -12px rgba(0, 0, 0, .5); }
+.tb-cover img, html body .tb-cover .cover-art { display: block; position: static; width: 100%; height: 100%; object-fit: cover; }
+.tb-callout { position: absolute; max-width: 46%; padding: 6px 10px; border: 1px solid var(--tb-ink); border-radius: 8px; background: var(--paper-bg); line-height: 1.25; }
+.tb-callout b, .tb-callout small { display: block; overflow-wrap: anywhere; }
+.tb-callout b { font-size: 12.5px; }
+.tb-callout small { font-size: 11px; color: var(--paper-muted); }
+.tb-callout:nth-of-type(2) { left: 0; top: 4px; }
+.tb-callout:nth-of-type(3) { right: 0; top: 44%; }
+.tb-callout:nth-of-type(4) { left: 0; bottom: 4px; }
+.tb-caption { margin-top: 10px !important; font-size: 11.5px; font-style: italic; color: color-mix(in srgb, var(--paper-text) 72%, transparent); }
+.tb-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 0; font: 700 13px var(--tb-head); color: var(--tb-label); }
+.tb-link:hover { text-decoration: underline; }
+
+.tb-figure { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.tb-figure b { font: 700 46px/1 'Source Sans 3', var(--tb-head); color: var(--tb-label); font-variant-numeric: lining-nums; }
+.tb-figure b.long { font-size: 34px; }
+.tb-figure b i { font-size: .45em; font-style: normal; }
+.tb-figure p { flex: 1 1 120px; font-size: 13px; }
+
+.tb-end { margin-top: 24px; }
+.tb-try-row { display: flex; align-items: center; gap: 16px; }
+.tb-try-row b { flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--tb-ink); color: var(--tb-on); font-size: 17px; }
+.tb-steps > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
+.tb-steps button { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; padding: 10px; border-radius: 10px; background: var(--tb-tint); color: var(--paper-text); text-align: left; font: 14px/1.35 var(--tb-head); }
+.tb-steps button b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tb-ink); color: var(--tb-on); }
+.tb-steps button small { grid-column: 1 / -1; font-size: 12.5px; }
+.tb-steps button:hover { box-shadow: inset 0 0 0 1.5px var(--tb-ink); }
+.tb-page :is(button):focus-visible, .book-tb .tb-end button:focus-visible { outline: 3px solid var(--tb-label); outline-offset: 2px; }
+
+/* the reader's highlights and bookmarks, as panels */
+.tb-side .highlight-line, .tb-side .bookmark-line { color: var(--paper-text); }
+.tb-side .highlight-line :is(p, small), .tb-side .bookmark-line :is(button, span) { color: inherit; }
+.tb-side .rail-empty { color: var(--paper-muted); font-size: 13px; }
+
+html body .reader-page .tb-page .chapter-end { margin-top: 18px; padding-top: 0; border: 0; }
+.tb-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--paper-line); font-family: var(--tb-head); }
+.tb-foot b { min-width: 0; font: 700 18px/1.2 'Source Sans 3', var(--tb-head); text-transform: uppercase; color: var(--tb-label); overflow-wrap: anywhere; }
+.tb-foot span { flex: none; max-width: 45%; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--paper-muted); }
+
+/* phone / page-by-page reader: the encyclopedia furniture in the section's ink, panels closing the section */
+.mobile-reader.book-dk.book-tb { --paper-accent: var(--tb-ink); --dk-head: var(--tb-head); }
+.book-tb .mr-rule { background: var(--tb-ink); }
+.book-tb .mr-runhead { align-items: center; }
+.book-tb .mr-runhead .num { padding: 3px 8px; border-radius: 5px; background: var(--tb-ink); color: var(--tb-on); }
+.book-tb .mr-runhead .topic { color: var(--tb-label); }
+.book-tb .mr-flow .mr-title { font-weight: 700; font-size: 2.1em; line-height: 1.06; }
+.book-tb .mr-flow .article-copy p.lead::after { content: ''; display: block; width: 64px; height: 5px; margin-top: 8px; background: var(--tb-ink); }
+.book-tb .mr-flow .article-copy .in-chapter-heading { margin: 1.2em 0 .45em; font-weight: 700; letter-spacing: 0; color: var(--paper-text); }
+.book-tb .mr-flow .in-chapter-heading::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 50%; background: var(--tb-ink); }
+.book-tb .mr-flow .article-copy blockquote { border-left-color: var(--tb-ink); }
+.book-tb .mr-ribbon { color: var(--tb-ink); }
+.book-tb .mr-flow .tb-end { display: block; margin-top: 18px; }
+.book-tb .mr-flow .tb-panel { break-inside: avoid; margin-bottom: 14px; }
+.book-tb .mr-flow .tb-steps > div { grid-template-columns: 1fr; gap: 8px; }
+
+.style-chip.style-textbook b { font-family: Arial, Helvetica, sans-serif; color: #ea1340; }
+.swatch-white { background: #fff; color: #1a1a1a; }
+.paper-options { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
+
+/* ─── The Reader's top bar, the same in every page style ─────────────────────
+   A solid bar in the app's own theme colours with an ink rule under it. All three modes are spelled out in full-strength text and the
+   current one is a filled pill. Zen and Vibe keep their dark glass bars, but their mode names get the same full-strength text. */
+html body .reader-page.mode-reader > .reader-top.reader-top { background: var(--panel) !important; color: var(--text); border: 1px solid var(--line) !important; border-bottom: 3px solid var(--accent) !important; border-radius: 16px 16px 6px 6px; box-shadow: 0 14px 26px -20px rgba(0, 0, 0, .55); }
+html body .reader-page.mode-reader > .reader-top .reader-title strong { color: var(--text); }
+html body .reader-page.mode-reader > .reader-top .reader-title span { color: var(--muted); }
+html body .reader-page.mode-reader > .reader-top :is(.back-button, .tool-group button) { color: var(--text); }
+html body .reader-page.mode-reader > .reader-top .mode-switch { background: var(--panel-2); border: 1px solid var(--line); box-shadow: none; }
+html body .reader-page.mode-reader > .reader-top .ms-thumb { background: var(--accent); border: 0; box-shadow: none; }
+html body .reader-page.mode-reader > .reader-top .ms-tab { color: var(--text); }
+html body .reader-page.mode-reader > .reader-top .ms-tab[aria-selected="true"] { color: var(--on-accent, #fff); }
+html body .reader-page.mode-reader > .reader-top .ms-tab kbd { color: inherit; border-color: currentColor; }
+html body .reader-page:is(.mode-zen, .mode-vibe) > .reader-top .ms-tab { color: #f1eefb; }
+/* Zen quietens the title and tools until the bar is used, but never the way out to another mode */
+@media (hover: hover) {
+  html body .reader-page.mode-zen > .reader-top { opacity: 1; }
+  html body .reader-page.mode-zen > .reader-top > :not(.mode-switch) { opacity: 1; }
+  html body .reader-page.mode-zen > .reader-top:is(:hover, :focus-within) > * { opacity: 1; }
+}
+.book-tb .mr-flow .article-copy > p::first-letter { float: none; margin: 0; font: inherit; color: inherit; }
+/* the app looks (skins) decorate chapter openings with an initial and a short bar; this page has its own opening */
+html body .reader-page.rs-textbook.mode-reader .tb-page .article-copy > p::first-letter { float: none !important; margin: 0 !important; font: inherit !important; color: inherit !important; }
+html body .reader-page.rs-textbook.mode-reader .tb-page h2::after { display: none !important; }
+
+/* ─── Legible in every paper, theme and mode ─────────────────────────────────
+   Small print on the page (byline, page foot, counts) and the contents list hold at least 4.5:1. */
+.paper-white .reading-surface, .mobile-reader.paper-white { --paper-muted: #6b655e; }
+.reading-surface, .paper-paper .reading-surface, .mobile-reader.paper-paper { --paper-muted: #6b6157; }
+.paper-sepia .reading-surface, .mobile-reader.paper-sepia { --paper-muted: #6a573b; }
+.paper-night .reading-surface, .mobile-reader.paper-night { --paper-muted: #a79e94; }
+html body .reader-page .tb-panel .text-button { color: var(--tb-label); font-size: 12px; }
+html body .reader-page.mode-reader .chapter-nav :is(nav button, .ch-title) { color: var(--text); }
+html body .reader-page.mode-reader .chapter-nav :is(.eyebrow, .ch-num, .ch-dur, .reader-stat span) { color: color-mix(in srgb, var(--text) 76%, var(--bg)); }
+html body .reader-page:is(.mode-zen, .mode-vibe) .chapter-nav :is(h3, .eyebrow, .ch-num, .ch-dur, .reader-stat span, .reader-stat b) { color: #e6ecf6; }
+html body .reader-page:is(.mode-zen, .mode-vibe) .chapter-nav h3 { color: #fff; }
+/* the page's controls wrap inside the page instead of running past its edge */
+html body .reader-page .reading-surface .reader-footer { flex-wrap: wrap; row-gap: 8px; }
+html body .reader-page .reading-surface .reader-footer .reader-progress { flex: 1 1 80px; min-width: 60px; }

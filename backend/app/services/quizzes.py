@@ -81,9 +81,11 @@ def _level_note(difficulty: str) -> str:
     return {"easy": "Keep the questions easy: recall of main ideas.", "hard": "Make the questions hard: application, comparison and the reasons behind ideas; make the wrong options plausible."}.get(difficulty, "Mix easy and medium questions.")
 
 
-def generate(doc: Document, chapter_index: int | None, count: int, difficulty: str = "medium", focus: str = "", kinds: list[str] | None = None) -> dict:
-    """A new quiz from a document (or one chapter). Returns {title, questions, engine}."""
+def generate(doc: Document, chapter_index: int | None, count: int, difficulty: str = "medium", focus: str = "", kinds: list[str] | None = None,
+             passages: str | None = None) -> dict:
+    """A new quiz from a document, one chapter, or only the given `passages` of it. Returns {title, questions, engine}."""
     title, text, chapters = ai._scope(doc, chapter_index)  # noqa: SLF001 - shared scope rules with the other AI tools
+    text = passages or text
     kinds = [k for k in (kinds or []) if k in TYPES] or list(TYPES)
     if llm.available():
         try:

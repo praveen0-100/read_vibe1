@@ -12,8 +12,11 @@ import { formatClock, formatDuration } from '../lib/format';
 import { playlistActions, usePlaylists } from '../lib/playlists';
 import { queueActions, slim, useQueue } from '../lib/queue';
 import { detectLanguage, speechTag } from '../lib/languages';
-import { loadVoices, Narrator, pickVoice, pickVoiceForLang, speak, speechSupported } from '../lib/speech';
-import { useNaturalVoice } from '../hooks/useNaturalVoice';
+import { loadVoices, Narrator, pickVoice, pickVoiceForLang, speechSupported } from '../lib/speech';
+import { sayAloud } from '../lib/sayAloud';
+import { TONE_FEEL } from '../lib/narrationStyle';
+import VoiceOptions from '../components/audio/VoiceOptions';
+import { useNaturalVoice, useVoiceChoices } from '../hooks/useNaturalVoice';
 import { useScriptTranslation } from '../hooks/useScriptTranslation';
 import ReadLanguage from '../components/reader/ReadLanguage';
 import { Cover, EmptyState, ErrorState, Menu, PageLoader, ProgressBar, Skeleton, Switch, Tabs } from '../components/ui';
@@ -39,6 +42,7 @@ const SLEEP = [0, 15, 30, 45, 60, -1];
 function Generate({ initialDoc, onReady }) {
   const { prefs, setPrefs, notify, trackJob } = useApp();
   const voices = useVoices();
+  const natural = useVoiceChoices();
   const docs = useQuery(() => api.documents.list({ sort: 'recent' }), []);
   const tones = useQuery(() => api.audio.tones(), []);
   const ready = (docs.data || []).filter((d) => d.status === 'ready');
@@ -46,7 +50,7 @@ function Generate({ initialDoc, onReady }) {
   const selectedId = docId || ready[0]?.id;
   const detail = useQuery(() => (selectedId ? api.documents.get(selectedId) : null), [selectedId]);
   const [tone, setTone] = useState(prefs.audio.tone);
-  const [voice, setVoice] = useState(prefs.audio.voice);
+  const [voice, setVoice] = useState('');
   const [rate, setRate] = useState(1);
   const [chapters, setChapters] = useState(null);
   const [job, setJob] = useState(null);
@@ -55,19 +59,19 @@ function Generate({ initialDoc, onReady }) {
   useEffect(() => setChapters(null), [selectedId]);
   const allIdx = (detail.data?.chapters || []).map((c) => c.index);
   const chosen = chapters ?? allIdx;
+  const bookLang = detectLanguage(`${detail.data?.title || ''} ${detail.data?.description || ''}`);
 
   const preview = (t) => {
     const cfg = tones.data?.find((x) => x.id === t);
     if (!cfg) return;
     setPreviewing(t);
-    const v = pickVoice(voices, voice, t);
     const text = detail.data ? `${cfg.preview} Here's how “${detail.data.title}” will sound.` : cfg.preview;
-    speak(text, { rate: cfg.rate * rate, pitch: cfg.pitch, voice: v, onEnd: () => setPreviewing(null) });
+    sayAloud(text, { rate: cfg.rate * rate, pitch: cfg.pitch, voice: voice.includes(':') ? voice : undefined, emotion: TONE_FEEL[t], deviceVoice: pickVoice(voices, voice, t), onEnd: () => setPreviewing(null) });
   };
 
   const generate = async () => {
     try {
-      setPrefs({ audio: { tone, voice } });
+      setPrefs({ audio: { tone, ...(voice && !voice.includes(':') ? { voice } : {}) } });
       const res = await api.audio.create({ document_id: selectedId, tone, voice: voice || null, rate, chapter_indexes: chosen.length === allIdx.length ? null : chosen });
       setJob({ id: res.job_id, progress: 0, stage: 'Queued', bookId: res.audiobook.id });
       const poll = setInterval(async () => {
@@ -130,7 +134,7 @@ function Generate({ initialDoc, onReady }) {
                   <span><strong>{t.id}</strong><small>{t.description}</small></span>
                   <span className="tone-badge">{meta.badge}</span>
                 </button>
-                <button className="tone-preview" onClick={() => preview(t.id)} disabled={!speechSupported}>
+                <button className="tone-preview" onClick={() => preview(t.id)} disabled={!speechSupported && !natural.length}>
                   {previewing === t.id ? <Volume2 size={13} className="pulse-icon" /> : <Play size={12} fill="currentColor" />} Preview
                 </button>
               </div>
@@ -140,11 +144,12 @@ function Generate({ initialDoc, onReady }) {
 
         <div className="eyebrow">3 · SETTINGS</div>
         <div className="gen-settings">
-          {voices.length > 0 && (
+          {(natural.length > 0 || voices.length > 0) && (
             <label className="setting-line">Voice
               <select value={voice} onChange={(e) => setVoice(e.target.value)}>
-                <option value="">Best match for tone</option>
-                {voices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+                <option value="">{natural.length ? 'Your voice in Settings' : 'Best match for tone'}</option>
+                {natural.length ? <VoiceOptions voices={natural} lang={bookLang} />
+                  : voices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
               </select>
             </label>
           )}
@@ -168,7 +173,7 @@ function Generate({ initialDoc, onReady }) {
             </details>
           )}
         </div>
-        {!speechSupported && <p className="field-error">This browser can’t speak text aloud — you can still generate and download the script.</p>}
+        {!speechSupported && !natural.length && <p className="field-error">This browser can’t speak text aloud — you can still generate and download the script.</p>}
         <button className="primary-button full-width" onClick={generate} disabled={!selectedId || chosen.length === 0}>
           <Headphones size={16} /> Generate {tone.toLowerCase()} audiobook
         </button>
@@ -273,7 +278,7 @@ export default function AudioStudioPage({ embedded = false, initialTab = 'player
           onRetry={retryAlbum} onDelete={{ remove: removeAlbum, download: (b) => api.audio.downloadScript(b.id).catch((e) => notify(e.message, 'error')) }} onNewPlaylist={openNewPlaylist} />)}
       {tab === 'playlists' && <PlaylistsView books={list} playingId={bookId} playing={playing} onPlay={(id) => playAlbum(id)} onNewPlaylist={openNewPlaylist} openId={openPl} setOpenId={setOpenPl} />}
       {tab === 'collab' && <CollabStudio onOpenDoc={(id) => navigate(`/read/${id}`)} />}
-      {tab === 'player' && <p className="fineprint"><Check size={11} /> Narration uses your device’s speech engine, so it works offline. Shortcuts: Space play/pause · ← back 10s · → forward 30s · Shift+N next album.</p>}
+      {tab === 'player' && <p className="fineprint"><Check size={11} /> Read by the natural voice you chose in Settings → Audio; without internet, by your device’s voice. Shortcuts: Space play/pause · ← back 10s · → forward 30s · Shift+N next album.</p>}
 
       <NewPlaylistModal open={newPl.open} seedBookId={newPl.seed} onClose={() => setNewPl({ open: false, seed: null })}
         onCreated={(id) => { setOpenPl(id); if (!newPl.seed) setTab('playlists'); else notify('Playlist created'); }} />

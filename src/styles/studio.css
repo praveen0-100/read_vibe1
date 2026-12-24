@@ -315,3 +315,9 @@
 .sum-concepts dd { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
 .concept-link { color: var(--accent-text); font: inherit; font-weight: 600; text-align: left; }
 .concept-link:hover { text-decoration: underline; }
+
+/* the page-by-page reader starts beside the sidebar, not under it (books.css stacks the sidebar above the reader) */
+@media (min-width: 681px) {
+  body:not(.rv-bookview) .sidebar ~ .main-col .mobile-reader { left: var(--sidebar-w); }
+  body:not(.rv-bookview) .sidebar.collapsed ~ .main-col .mobile-reader { left: 70px; }
+}

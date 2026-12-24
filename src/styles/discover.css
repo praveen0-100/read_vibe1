@@ -70,7 +70,8 @@
 
 /* New arrivals */
 .dc-card { position: relative; }
-.dc-new { position: absolute; top: 10px; right: 12px; padding: 3px 9px; border-radius: 10px; font: 700 10.5px var(--font-ui); letter-spacing: .06em; background: var(--accent); color: var(--on-accent); }
+/* Above the title, in the flow: the cover fills the card's right corner and would hide it there. */
+.dc-new { display: block; width: fit-content; margin-bottom: 8px; padding: 3px 9px; border-radius: 10px; font: 700 10.5px var(--font-ui); letter-spacing: .06em; background: var(--accent); color: var(--on-accent); }
 .dc-btn.ghost { background: var(--chip-bg); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
 .dc-btn.ghost.on { background: var(--accent-soft); color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent); }
 .dc-new-tab section { margin-top: 22px; }
@@ -93,8 +94,6 @@
   .discover-page { padding-bottom: 120px; }
 }
 
-.dc-card:has(.dc-new) .dc-info { padding-top: 22px; }
-.dc-new { top: 8px; }
 
 /* Full-screen listen view (reuses .mr-listen) */
 .dl-tracks { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 8px 0 0; padding: 0; }

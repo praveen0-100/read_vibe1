@@ -5,7 +5,7 @@ import { BookmarkPlus, ChevronLeft, ChevronRight, Lightbulb, Pause, Play, Sparkl
 import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { artSrc, DECK_THEMES, THEME_KEYS } from '../../lib/deckThemes';
-import { speak, speakable, speechSupported } from '../../lib/speech';
+import { sayAloud } from '../../lib/sayAloud';
 import { ErrorState, Segmented } from '../ui';
 import QuizRunner from '../study/QuizRunner';
 import MindMap from './MindMap';
@@ -53,8 +53,7 @@ function Video({ scenes, theme }) {
     setProgress(0);
     timer.current = setInterval(() => setProgress(Math.min(1, (Date.now() - t0) / total)), 120);
     const next = () => { clearInterval(timer.current); if (i < scenes.length - 1) setI(i + 1); else { setPlaying(false); setProgress(1); } };
-    if (speechSupported) cancel.current = speak(speakable(scene.narration), { onEnd: next });
-    else { const w = setTimeout(next, total); cancel.current = () => clearTimeout(w); }
+    cancel.current = sayAloud(scene.narration, { onEnd: next });
     return stop;
   }, [playing, i]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => stop, []);

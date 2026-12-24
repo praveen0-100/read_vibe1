@@ -14,11 +14,14 @@ export function useNaturalVoice() {
   const { prefs } = useApp();
   const [available, setAvailable] = useState(false);
   const [languages, setLanguages] = useState([]);
+  const [ready, setReady] = useState(false); // the server has said which voices it has (or could not be asked)
 
   useEffect(() => {
     let live = true;
-    api.tts.status().then((s) => live && setAvailable(!!s.available)).catch(() => live && setAvailable(false));
-    api.tts.languages().then((l) => live && setLanguages(l)).catch(() => {});
+    Promise.all([
+      api.tts.status().then((s) => live && setAvailable(!!s.available)).catch(() => live && setAvailable(false)),
+      api.tts.languages().then((l) => live && setLanguages(l)).catch(() => {}),
+    ]).then(() => live && setReady(true));
     return () => { live = false; };
   }, []);
 
@@ -30,8 +33,7 @@ export function useNaturalVoice() {
     if (!lang?.voices.length) return null;
     if (slot === 0) {
       const chosen = (code === 'en' ? naturalVoice : langVoices?.[code]);
-      if (chosen && lang.voices.some((v) => v.id === chosen)) return chosen;
-      if (code === 'en' && naturalVoice) return naturalVoice; // any English voice from the full catalogue
+      if (chosen) return chosen; // the server falls back by itself if this voice is gone
     }
     return (lang.voices[slot] || lang.voices[0]).id;
   }, [languages, naturalVoice, langVoices]);
@@ -44,5 +46,27 @@ export function useNaturalVoice() {
 
   const neural = useMemo(() => (on ? { synth: api.tts.synthesize, voice: naturalVoice } : null), [on, naturalVoice]);
 
-  return { neural, on, available, languages, neuralFor, voiceFor };
+  return { ready, neural, on, available, languages, neuralFor, voiceFor };
 }
+
+/** Every natural voice the server offers, for pickers; empty when natural voices are off or unreachable. */
+export function useVoiceChoices() {
+  const { prefs } = useApp();
+  const [voices, setVoices] = useState([]);
+  const off = prefs.audio.engine === 'device';
+  useEffect(() => {
+    let live = true;
+    if (off) setVoices([]);
+    else api.tts.voices().then((v) => live && setVoices(v)).catch(() => {});
+    return () => { live = false; };
+  }, [off]);
+  return voices;
+}
+
+/** Can this voice read that language? Edge ids name their language; the other engines' ids say theirs, or speak them all. */
+export const voiceSpeaks = (id, lang) => {
+  const [engine, name = ''] = id.split(':');
+  if (engine === 'edge') return name.startsWith(`${lang}-`);
+  if (engine === 'sarvam') return name.includes(`_${lang}_`);
+  return engine === 'gemini' ? name.endsWith(`@${lang}`) : lang === 'en';
+};

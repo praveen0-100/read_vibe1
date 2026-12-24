@@ -2,9 +2,7 @@
 // so the page, the read-aloud script and the transcript all follow the reader's chosen language.
 import { useEffect, useMemo, useState } from 'react';
 import { translateTexts } from '../lib/translateClient';
-import { splitParagraphs } from '../components/reader/ChapterText';
-
-const HEADING = /^#{1,3}\s+/;
+import { splitParagraphs, translatable } from '../lib/blocks';
 
 export function useChapterTranslation(raw, lang, sourceLang) {
   const active = !!raw && !!lang && lang !== 'orig' && lang !== sourceLang;
@@ -17,14 +15,19 @@ export function useChapterTranslation(raw, lang, sourceLang) {
     setState({ key, running: true, done: 0, total: 1 });
     (async () => {
       const paras = splitParagraphs(raw.content);
-      const marks = paras.map((p) => (p.length < 70 && HEADING.test(p) ? p.match(HEADING)[0] : ''));
-      const texts = [raw.title || '', ...paras.map((p, i) => p.slice(marks[i].length))];
+      const parts = paras.map(translatable);
+      const texts = [raw.title || '', ...parts.flatMap((p) => p.texts)];
       const { out, note } = await translateTexts(texts, lang, sourceLang, {
         signal: ctl.signal,
         onProgress: (done, total) => setState((s) => (s.key === key ? { ...s, done, total: Math.max(1, total) } : s)),
       });
       if (ctl.signal.aborted) return;
-      const body = paras.map((p, i) => (out[i + 1] ? marks[i] + out[i + 1] : p));
+      let at = 1;
+      const body = parts.map((p) => {
+        const words = p.texts.map((t, i) => out[at + i] || t);
+        at += p.texts.length;
+        return p.build(words);
+      });
       setState({
         key, running: false, content: body.join('\n\n'), title: out[0] || raw.title, note,
         missing: out.filter((t, i) => t === null && texts[i]).length,

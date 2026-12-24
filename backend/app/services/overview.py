@@ -225,7 +225,8 @@ def generate(doc: Document, chapter_index: int | None, language: str, fmt: str, 
     lang = languages.BY_CODE.get((language or "").lower())
     if lang is None:
         raise OverviewError(f"“{language}” isn’t a supported language")
-    if not lang.voices:
+    voices = languages.hosts(lang)
+    if not voices:
         raise OverviewError(f"{lang.name} text is supported, but there is no natural {lang.name} voice yet — choose another language to listen in")
     if fmt not in FORMATS:
         raise OverviewError(f"Unknown format “{fmt}”")
@@ -270,7 +271,8 @@ def generate(doc: Document, chapter_index: int | None, language: str, fmt: str, 
         if degraded:
             note = "The AI service was busy, so this is a simpler overview. Try again in a minute for the full version. " + note
 
-    voice_a, voice_b = lang.voices[0], lang.voices[1] if len(lang.voices) > 1 else lang.voices[0]
+    voice_a = voices[0]
+    voice_b = next((v for v in voices if v[2] != voice_a[2]), voices[-1])
     hosts = {
         "host_a": {"name": voice_a[1], "voice": voice_a[0], "gender": voice_a[2]},
         "host_b": {"name": voice_b[1], "voice": voice_b[0], "gender": voice_b[2]},
@@ -311,7 +313,7 @@ def generate(doc: Document, chapter_index: int | None, language: str, fmt: str, 
         "minutes": max(1, round(words / 125)),
         "note": note,
         # every statement is checked against the source: grounded turns carry source_refs (chapter, paragraph, page)
-        "verification": provenance.ground_turns(doc, turns) if doc_lang == lang.code else {"claim_turns": 0, "grounded_turns": 0, "score": None, "note": "Checking is lexical, so it only runs when the overview is in the document own language."},
+        "verification": provenance.ground_turns(doc, turns) if doc_lang == lang.code else {"claim_turns": 0, "grounded_turns": 0, "score": None, "note": "Facts are checked against the book only when the overview is in the book’s own language."},
     }
     if not degraded:
         path.write_text(json.dumps(result, ensure_ascii=False), "utf-8")

@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { MOODS, autoMood, moodById, moodSwatch } from '../../lib/mood';
 import { resolveTheme } from '../../lib/prefs';
+import { skinById } from '../../lib/skins';
 
 function Swatch({ id, light }) {
   const [bg, fg] = moodSwatch(id, light);
@@ -31,7 +32,8 @@ export function MoodGrid({ onPick }) {
 
 /** A compact button that opens the grid. `placement` decides which way the popover opens. */
 export default function MoodPicker({ collapsed = false, placement = 'up', iconOnly = false }) {
-  const { prefs } = useApp();
+  const { prefs, setPrefs } = useApp();
+  const skin = skinById(prefs.skin);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const light = resolveTheme(prefs.theme) === 'light';
@@ -56,7 +58,8 @@ export default function MoodPicker({ collapsed = false, placement = 'up', iconOn
       </button>
       {open && (
         <div className={`mood-pop ${placement}`} role="dialog" aria-label="Choose your mood">
-          <div className="mood-pop-head"><strong>How are you feeling?</strong><small>The whole app follows your mood.</small></div>
+          <div className="mood-pop-head"><strong>How are you feeling?</strong><small>{skin.id === 'default' ? 'The whole app follows your mood.' : `Moods colour the ReadVibe style. Your design style is ${skin.label}.`}</small>
+            {skin.id !== 'default' && <button className="text-button" onClick={() => setPrefs({ skin: 'default' })}>Use the ReadVibe style</button>}</div>
           <MoodGrid onPick={() => setOpen(false)} />
         </div>
       )}

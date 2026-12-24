@@ -8,6 +8,7 @@ from sqlalchemy import select
 from ..deps import DB, CurrentUser, get_owned, get_owned_document
 from ..models import Quiz, utcnow
 from ..serializers import iso
+from ..services import coach
 from ..services import quizzes as svc
 
 router = APIRouter(prefix="/quizzes", tags=["quizzes"])
@@ -48,9 +49,16 @@ class PromptIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=600)
 
 
+class AnswerIn(BaseModel):
+    id: int
+    choice: int | None = None  # the option picked
+    score: float | None = Field(default=None, ge=0, le=1)  # a written answer's mark
+
+
 class AttemptIn(BaseModel):
     score: int = Field(ge=0)
     total: int = Field(ge=1)
+    answers: list[AnswerIn] = Field(default_factory=list, max_length=svc.MAX_QUESTIONS)
 
 
 def _out(q: Quiz, full: bool = True) -> dict:
@@ -133,8 +141,9 @@ def record_attempt(quiz_id: str, body: AttemptIn, user: CurrentUser, db: DB):
     if body.score > body.total:
         raise HTTPException(status_code=422, detail="score can't be higher than total")
     q.attempts = [*(q.attempts or []), {"score": body.score, "total": body.total, "at": iso(utcnow())}][-50:]
+    marked = coach.record_answers(db, user.id, q, [a.model_dump() for a in body.answers])
     db.commit()
-    return _out(q, full=False)
+    return {**_out(q, full=False), "answers": marked}
 
 
 @router.delete("/{quiz_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,0 +1,97 @@
+/* ─── Reader templates: Graphite, Paper and ink, Forest ───────────────────────
+   One template dresses Reader, Zen and Vibe. Each mode sets its backdrop, page and ink together, so text can never
+   land on a background it was not chosen for. "Scenic" (no tpl class) keeps the illustrated scenes.
+   --t-bg backdrop, --t-page page and panels, --t-ink text, --t-soft small print, --t-ac accent, --t-on text on the accent. */
+
+.tpl-graphite { --t-bg: #eceef2; --t-page: #fff; --t-ink: #16181d; --t-soft: #525966; --t-ac: #1f5fbf; --t-on: #fff; }
+.tpl-ink { --t-bg: #ece5d9; --t-page: #fffdf8; --t-ink: #231d16; --t-soft: #635746; --t-ac: #8f3b1f; --t-on: #fff; }
+.tpl-forest { --t-bg: #e3eae0; --t-page: #fcfdfa; --t-ink: #17211a; --t-soft: #4c5c50; --t-ac: #1f6b43; --t-on: #fff; }
+/* dark: Zen always, and what surrounds the page in Reader when the app is dark */
+.tpl-graphite.mode-zen, html[data-theme='dark'] .tpl-graphite.mode-reader { --t-bg: #0d0f12; --t-page: #16191e; --t-ink: #eceef2; --t-soft: #b3bac6; --t-ac: #a9c7f7; --t-on: #0d0f12; }
+.tpl-ink.mode-zen, html[data-theme='dark'] .tpl-ink.mode-reader { --t-bg: #14100d; --t-page: #1f1a16; --t-ink: #f4ece0; --t-soft: #c6b9a7; --t-ac: #e9b872; --t-on: #14100d; }
+.tpl-forest.mode-zen, html[data-theme='dark'] .tpl-forest.mode-reader { --t-bg: #0b1510; --t-page: #13201a; --t-ink: #e8f2ea; --t-soft: #acc0b1; --t-ac: #9fd8b1; --t-on: #0b1510; }
+.tpl-graphite.mode-vibe { --t-bg: #0b0e13; --t-page: #131a22; --t-ink: #eef6fb; --t-soft: #afc0cc; --t-ac: #5fd8e6; --t-on: #0b0e13; }
+.tpl-ink.mode-vibe { --t-bg: #120c0a; --t-page: #211612; --t-ink: #fbeee6; --t-soft: #d0b8aa; --t-ac: #ff9d66; --t-on: #120c0a; }
+.tpl-forest.mode-vibe { --t-bg: #081512; --t-page: #0e211c; --t-ink: #e6faf2; --t-soft: #a5c6b9; --t-ac: #5be6b0; --t-on: #081512; }
+
+/* backdrop, and the tokens every panel, popover and button inside the reader draws with */
+html body .reader-page.tpl.tpl.tpl {
+  --bg: var(--t-bg); --panel: var(--t-page); --panel-2: color-mix(in srgb, var(--t-ink) 5%, var(--t-page)); --panel-3: color-mix(in srgb, var(--t-ink) 10%, var(--t-page));
+  --line: color-mix(in srgb, var(--t-ink) 14%, transparent); --line-2: color-mix(in srgb, var(--t-ink) 26%, transparent);
+  --text: var(--t-ink); --text-2: color-mix(in srgb, var(--t-ink) 86%, var(--t-page)); --text-3: var(--t-soft); --muted: var(--t-soft); --muted-2: var(--t-soft);
+  --accent: var(--t-ac); --accent-strong: var(--t-ac); --accent-text: var(--t-ac); --accent-soft: color-mix(in srgb, var(--t-ac) 14%, var(--t-page)); --on-accent: var(--t-on);
+  --mx: var(--t-ac); --mx-ink: var(--t-ink); --glass: var(--t-page); --edge: var(--line); --edge-2: var(--line-2);
+  background: var(--t-bg); color: var(--t-ink);
+}
+
+/* Reader: the White page takes the template's paper; Paper, Sepia, Night and High contrast stay exactly as chosen */
+.tpl-graphite.paper-white .reading-surface.reading-surface.reading-surface { --paper-bg: #fff; --paper-text: #16181d; --paper-muted: #525966; --paper-accent: #1f5fbf; --paper-line: #dcdfe5; }
+.tpl-ink.paper-white .reading-surface.reading-surface.reading-surface { --paper-bg: #fffdf8; --paper-text: #231d16; --paper-muted: #635746; --paper-accent: #8f3b1f; --paper-line: #e3d9c8; }
+.tpl-forest.paper-white .reading-surface.reading-surface.reading-surface { --paper-bg: #fcfdfa; --paper-text: #17211a; --paper-muted: #4c5c50; --paper-accent: #1f6b43; --paper-line: #d5dfd3; }
+html body .reader-page.tpl.tpl.tpl.mode-reader .reading-surface { box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 16px 36px -24px rgba(0, 0, 0, .4); }
+
+/* Zen and Vibe: always the template's dark page, whatever paper is chosen for Reader */
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .reading-surface.reading-surface {
+  --paper-bg: var(--t-page); --paper-text: var(--t-ink); --paper-muted: var(--t-soft); --paper-accent: var(--t-ac); --paper-line: var(--line);
+  background: var(--t-page); color: var(--t-ink); border: 1px solid var(--line); box-shadow: 0 24px 60px -34px #000; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .reading-surface :is(.article-copy, .article-copy p, h2, .next-chapter strong) { color: var(--t-ink); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .reading-surface :is(.chapter-label, .reading-meta) { color: var(--t-soft); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .article-copy > p:first-of-type::first-letter { color: var(--t-ac); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .article-copy p.reading-now { background: color-mix(in srgb, var(--t-ac) 14%, transparent); box-shadow: -10px 0 0 color-mix(in srgb, var(--t-ac) 14%, transparent), 10px 0 0 color-mix(in srgb, var(--t-ac) 14%, transparent); }
+
+/* the bar, contents list, side panels and page foot share one flat surface */
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) > .reader-top { background: var(--t-page) !important; border: 1px solid var(--line) !important; border-radius: 0 0 14px 14px; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) > .reader-top :is(.mode-switch, .reader-actions > button, .popover-anchor > button, .menu-trigger, .back-button) { background-color: var(--panel-2); border-color: var(--line); color: var(--t-ink); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) > .reader-top .ms-tab { color: var(--t-ink); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) > .reader-top .ms-thumb { background: var(--t-ac); border: 0; box-shadow: none; }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) > .reader-top .ms-tab[aria-selected='true'] { color: var(--t-on); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) > .reader-top .ms-tab kbd { color: inherit; border-color: currentColor; background: transparent; }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) :is(.chapter-nav, .rail-card) { background: var(--t-page); border: 1px solid var(--line); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .chapter-nav :is(h3, nav button, .ch-title, .reader-stat b) { color: var(--t-ink); }
+html body .reader-page.tpl.tpl.tpl .chapter-nav :is(.eyebrow, .ch-num, .ch-dur, .reader-stat span) { color: var(--t-soft); }
+html body .reader-page.tpl.tpl.tpl .chapter-nav nav button.selected { background: var(--panel-3); color: var(--t-ink); }
+html body .reader-page.tpl.tpl.tpl .mp:is(.zen-controls, .vibe-controls) { --mx: var(--t-ac); --mx-ink: var(--t-ink); --panel: var(--t-page); --panel-2: color-mix(in srgb, var(--t-ink) 5%, var(--t-page)); --panel-3: color-mix(in srgb, var(--t-ink) 10%, var(--t-page)); --line: color-mix(in srgb, var(--t-ink) 14%, transparent); --line-2: color-mix(in srgb, var(--t-ink) 26%, transparent); --mp-line: var(--line); --text: var(--t-ink); --text-2: var(--t-ink); --muted: var(--t-soft); background: var(--t-page); border-color: var(--line); color: var(--t-ink); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .reader-footer { background: var(--t-page); color: var(--t-ink); border-top: 1px solid var(--line); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .reader-footer :is(.ai-reader-button, .audio-mini, .ov-launch) { background: var(--panel-3); color: var(--t-ink); border: 1px solid var(--line-2); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) .reader-footer .audio-mini.playing { background: var(--t-ac); color: var(--t-on); }
+html body .reader-page.tpl.tpl.tpl:is(.mode-zen, .mode-vibe) :is(.primary-button, .play-btn, .play-main, .mp-btn.primary) { background: var(--t-ac) !important; color: var(--t-on) !important; }
+
+/* Vibe still moves with the music, as a faint line in the accent */
+html body .reader-page.tpl.tpl.tpl .vibe-equalizer { --hue-a: var(--t-ac); --hue-b: var(--t-ac); --hue-c: var(--t-soft); --hue-glow: var(--t-ac); --hue-line: var(--t-ac); background: var(--t-bg); }
+html body .reader-page.tpl.tpl.tpl .vibe-equalizer::before, html body .reader-page.tpl.tpl.tpl .au-stars { display: none; }
+html body .reader-page.tpl.tpl.tpl .au-glow { opacity: calc(.04 + .1 * var(--pulse, .12)); }
+html body .reader-page.tpl.tpl.tpl .au-waves { opacity: .3; }
+
+/* the players, timer and page-foot buttons follow the accent too */
+html body .reader-page.tpl.tpl.tpl .mp :is(.mp-sec-head, .mp-status, .mp-field span, .timer-ring small) { color: var(--t-soft); }
+html body .reader-page.tpl.tpl.tpl .mp .timer-ring { background: radial-gradient(closest-side, var(--t-page) 86%, transparent 88% 100%), conic-gradient(var(--t-ac) calc(var(--pct) * 360deg), var(--panel-3) 0); }
+html body .reader-page.tpl.tpl.tpl .mp .timer-ring strong { color: var(--t-ink); }
+html body .reader-page.tpl.tpl.tpl .mp .mp-play { background: var(--t-ac); color: var(--t-on); box-shadow: none; }
+html body .reader-page.tpl.tpl.tpl .mp input[type='range'] { accent-color: var(--t-ac); --accent: var(--t-ac); }
+html body .reader-page.tpl.tpl.tpl.mode-reader .reader-footer :is(.ai-reader-button, .audio-mini, .ov-launch) { background: color-mix(in srgb, var(--paper-text) 7%, var(--paper-bg)); color: var(--paper-text); border: 1px solid color-mix(in srgb, var(--paper-text) 20%, var(--paper-bg)); }
+html body .reader-page.tpl.tpl.tpl.mode-reader .reader-footer .audio-mini.playing { background: var(--paper-text); color: var(--paper-bg); }
+/* the focus timer stacks when its panel is narrow, whatever the window size (also in Scenic) */
+html body .reader-page .mp .mp-timer { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+
+/* phone reader: the page is one paper, the bars take the template's dark surface */
+.mobile-reader.tpl.tpl.tpl { --chrome-bg: #16191e; --chrome-text: #eceef2; --chrome-accent: #a9c7f7; }
+.mobile-reader.tpl.tpl.tpl.tpl-ink { --chrome-bg: #1f1a16; --chrome-text: #f4ece0; --chrome-accent: #e9b872; }
+.mobile-reader.tpl.tpl.tpl.tpl-forest { --chrome-bg: #13201a; --chrome-text: #e8f2ea; --chrome-accent: #9fd8b1; }
+.mobile-reader.tpl.tpl.tpl.paper-white { --paper-bg: var(--t-page); --paper-text: var(--t-ink); --paper-muted: var(--t-soft); }
+
+/* panels opened over the page are solid, so its text never shows through them */
+html body .reader-page.tpl.tpl.tpl :is(.popover, .menu) { background: var(--t-page) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* page colour swatches show their own ink in every skin */
+html body .reader-page .paper-swatch:is(.swatch-white, .swatch-paper, .swatch-sepia), html body .reader-page .paper-swatch:is(.swatch-white, .swatch-paper, .swatch-sepia) small { color: #1d1b19 !important; opacity: 1; }
+html body .reader-page .paper-swatch:is(.swatch-night, .swatch-contrast), html body .reader-page .paper-swatch:is(.swatch-night, .swatch-contrast) small { color: #fff !important; opacity: 1; }
+
+/* picker */
+.style-chip[class*='tplc-'] b { width: 100%; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line-2); font-size: 14px; }
+.style-chip.tplc-graphite b { background: linear-gradient(90deg, #fff 50%, #16191e 50%); color: #1f5fbf; }
+.style-chip.tplc-ink b { background: linear-gradient(90deg, #fffdf8 50%, #1f1a16 50%); color: #8f3b1f; }
+.style-chip.tplc-forest b { background: linear-gradient(90deg, #fcfdfa 50%, #13201a 50%); color: #1f6b43; }
+.style-chip.tplc-scenic b { background: linear-gradient(90deg, #fff 50%, #3b2f63 50%); color: #5b418f; }
+
+@media print { html body .reader-page.tpl.tpl.tpl { background: #fff; } }

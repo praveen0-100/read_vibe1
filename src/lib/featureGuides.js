@@ -14,7 +14,7 @@ export const GUIDES = {
   '/audio': { key: 'audio', scene: 'audio', title: 'Audio Studio', bullets: ['Generate an audiobook from any document', 'Build a queue, albums and playlists', 'Control speed and a sleep timer from the player', 'Collab studio lets you voice a script with several speakers'] },
   '/decks': { key: 'decks', scene: 'upload', title: 'Presentations', bullets: ['Drop a file or paste a topic and it becomes slides', 'Pick a theme and edit any slide', 'Present with the presenter view and notes', 'Export to .pptx to open in PowerPoint'] },
   '/research': { key: 'research', scene: 'empty', title: 'Research Studio', bullets: ['Start with a question or add your own sources', 'ReadVibe searches papers and keeps citations', 'Draft sections and check every claim against its source'] },
-  '/study': { key: 'study', scene: 'reading', title: 'Study: cards and quizzes', bullets: ['Flashcards use spaced repetition, so you review what you are about to forget', 'Quizzes: let the AI write one, then change it with a prompt or by hand', 'Create a quiz from any lesson in the reader'] },
+  '/study': { key: 'study', scene: 'reading', title: 'Study: coach, cards and quizzes', bullets: ['The coach finds your weak topics and plans each day up to an exam', 'Flashcards use spaced repetition, so you review what you are about to forget', 'Quizzes: let the AI write one, then change it with a prompt or by hand', 'Create a quiz from any lesson in the reader'] },
   '/notes': { key: 'notes', scene: 'empty', title: 'Notebook', bullets: ['Highlights and notes from every book gather here', 'Search and filter by book', 'Click a note to jump back to the passage'] },
 };
 

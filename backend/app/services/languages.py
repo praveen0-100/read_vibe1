@@ -98,13 +98,20 @@ def detect(text: str, sample: int = 6000) -> str:
     return code
 
 
+def hosts(lang: Language) -> tuple[tuple[str, str, str], ...]:
+    """(voice id, name, gender) of the voices that present a language. Punjabi and Odia have only the human engines' voices."""
+    from . import human_voices  # noqa: PLC0415 - speechplan, which human_voices serves, imports this module
+
+    return lang.voices or tuple((v["id"], v["name"], v["gender"]) for v in human_voices.catalogue(lang.code))
+
+
 def catalogue() -> list[dict]:
     """What the UI needs to build its language pickers, already in priority order."""
     return [
         {
             "code": lang.code, "name": lang.name, "native": lang.native, "region": lang.region, "sample": lang.sample,
-            "voices": [{"id": vid, "name": name, "gender": gender} for vid, name, gender in lang.voices],
-            "has_voice": bool(lang.voices),
+            "voices": [{"id": vid, "name": name, "gender": gender} for vid, name, gender in voices],
+            "has_voice": bool(voices),
         }
-        for lang in LANGUAGES
+        for lang in LANGUAGES for voices in [hosts(lang)]
     ]

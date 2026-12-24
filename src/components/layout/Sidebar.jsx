@@ -1,10 +1,10 @@
 // ─── Sidebar & mobile navigation ─────────────────────────────────────────────
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen, Brain, Compass, FileText, GraduationCap, Headphones, Home, Library, LogOut, Menu as MenuIcon, Moon,
-  LayoutGrid, Presentation, Search, Settings, Sparkles, Sun, User, WifiOff, X,
+  LayoutGrid, MessageCircleQuestion, Presentation, Search, Settings, Sparkles, Sun, User, WifiOff, X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { initials } from '../../lib/format';
@@ -18,6 +18,7 @@ export const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/discover', label: 'Discover', icon: Compass },
   { to: '/library', label: 'Library', icon: Library },
+  { to: '/ask', label: 'Ask library', icon: MessageCircleQuestion },
   { to: '/read', label: 'Read now', icon: BookOpen, dot: true },
   { to: '/audio', label: 'Audio Studio', icon: Headphones },
   { to: '/decks', label: 'Presentations', icon: Presentation },
@@ -27,12 +28,24 @@ export const NAV_ITEMS = [
 ];
 
 export default function Sidebar() {
-  const { user, prefs, setPrefs, sidebarCollapsed: collapsed, toggleSidebar, setSearchOpen, auth, online, confirm } = useApp();
+  const { user, prefs, setPrefs, sidebarCollapsed: collapsed, toggleSidebar, setSearchOpen, auth, online, waiting, confirm } = useApp();
   const navigate = useNavigate();
   const dark = resolveTheme(prefs.theme) === 'dark';
+  const { pathname } = useLocation();
+  const nav = useRef(null);
+  // the list scrolls on a short window: keep the open page's entry in view (scrolling the list only, never the page)
+  useEffect(() => {
+    const list = nav.current;
+    const item = list?.querySelector('.active');
+    if (!item) return;
+    const a = item.getBoundingClientRect();
+    const b = list.getBoundingClientRect();
+    if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom + 6;
+    else if (a.top < b.top) list.scrollTop -= b.top - a.top + 6;
+  }, [pathname]);
 
   const signOut = async () => {
-    if (await confirm({ title: 'Sign out?', message: 'Documents saved for offline reading stay on this device.', confirmLabel: 'Sign out' })) {
+    if (await confirm({ title: 'Sign out?', message: `${waiting ? `${waiting} ${waiting === 1 ? 'change' : 'changes'} made offline ${waiting === 1 ? 'has' : 'have'} not been sent yet. They are kept here and sent when you sign in again on this device. ` : ''}Documents saved for offline reading stay on this device.`, confirmLabel: 'Sign out' })) {
       auth.logout();
       navigate('/login');
     }
@@ -56,7 +69,7 @@ export default function Sidebar() {
       </button>
 
       {!collapsed && <div className="workspace-label">WORKSPACE</div>}
-      <nav className="sidebar-nav" aria-label="Main navigation">
+      <nav ref={nav} className="sidebar-nav" aria-label="Main navigation">
         {NAV_ITEMS.map(({ to, label, icon: Icon, end, dot }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title={collapsed ? label : undefined}>
             <Icon size={18} />
@@ -67,9 +80,9 @@ export default function Sidebar() {
       </nav>
 
       <div className="sidebar-bottom">
-        {!online && (
-          <div className="offline-pill" title="You are offline — saved documents still work">
-            <WifiOff size={14} /> {!collapsed && 'Offline mode'}
+        {(!online || waiting > 0) && (
+          <div className="offline-pill" role="status" title={online ? 'Changes made offline are being sent' : 'You are offline — saved documents still work'}>
+            <WifiOff size={14} /> {!collapsed && [!online && 'Offline', waiting > 0 && `${waiting} to sync`].filter(Boolean).join(' · ')}
           </div>
         )}
         <div className="sidebar-row">

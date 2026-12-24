@@ -264,7 +264,9 @@ def test_gpt_oss_gets_a_reasoning_effort_that_matches_the_job(groq, monkeypatch)
 def _fake_doc():
     from types import SimpleNamespace
 
-    ch = [SimpleNamespace(position=0, title="One", content="Alpha beta gamma. " * 40), SimpleNamespace(position=1, title="Two", content="Delta epsilon. " * 40)]
+    from app.models import Chapter
+
+    ch = [Chapter(position=0, title="One", content="Alpha beta gamma. " * 40), Chapter(position=1, title="Two", content="Delta epsilon. " * 40)]
     return SimpleNamespace(id="doc-mm", title="A Book", updated_at=None, chapters=ch)
 
 

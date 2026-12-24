@@ -21,8 +21,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import __version__
 from .config import get_settings
 from .database import DB_CONFIG_ERROR, SessionLocal, engine, init_db
-from .routers import activity, agent, ai, audio, auth, catalog, collections, decks, documents, exports, goals, lookup, mfa, notes, ops, playback, quizzes, research, research_lab, shares, study, transcribe, tts
-from .services import jobs, llm, metrics
+from .routers import activity, agent, ai, audio, auth, catalog, collections, decks, documents, exports, goals, library, lookup, mfa, notes, ops, playback, quizzes, research, research_lab, shares, study, transcribe, tts
+from .services import jobs, library_search, llm, metrics
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("readvibe")
@@ -37,6 +37,14 @@ def _seed_in_background() -> None:
             seed_demo(db)
     except Exception:  # noqa: BLE001
         log.exception("Demo seeding failed")
+
+
+def _index_in_background() -> None:
+    try:
+        if done := library_search.index_everything(SessionLocal):
+            log.info("Built the search index for %d documents", done)
+    except Exception:  # noqa: BLE001 - a search indexes whatever is still missing, so this only saves the first searcher a wait
+        log.exception("Search indexing failed")
 
 
 @asynccontextmanager
@@ -54,6 +62,7 @@ async def lifespan(_: FastAPI):
         # Seeding hashes passwords and builds documents; do it off the startup path so the port opens (and a
         # sleeping free-tier instance answers its first request) sooner. /auth/demo seeds on demand as a fallback.
         threading.Thread(target=_seed_in_background, daemon=True, name="seed-demo").start()
+    threading.Thread(target=_index_in_background, daemon=True, name="index-library").start()
     log.info("ReadVibe API %s ready · AI provider: %s", __version__, llm.configured_name())
     yield
 
@@ -106,7 +115,7 @@ async def request_context(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/") and request.method != "OPTIONS":
         client = request.headers.get("authorization", "")[-24:] or (request.client.host if request.client else "anon")
-        is_ai = path.startswith("/api/ai/") or path == "/api/agent/chat" or path.startswith("/api/transcribe") or "/discover" in path or "/sections/" in path
+        is_ai = path.startswith("/api/ai/") or path.startswith("/api/agent/chat") or path == "/api/library/ask" or path.startswith("/api/transcribe") or "/discover" in path or "/sections/" in path
         bucket, limit = ("ai", settings.ai_rate_limit_per_minute) if is_ai else ("api", settings.rate_limit_per_minute)
         ok, retry = limiter.allow(f"{bucket}:{client}", limit)
         if not ok:
@@ -125,7 +134,9 @@ async def request_context(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), geolocation=(), payment=()"
     if path.startswith("/api/") and not path.startswith("/api/docs") and path != "/api/openapi.json":
         # the API returns data, never pages: forbid it from ever being rendered or embedded as one
-        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        # (an SVG taken from a book keeps its own inline styles, and nothing else)
+        drawing = "style-src 'unsafe-inline'; sandbox; " if response.headers.get("content-type", "").startswith("image/svg") else ""
+        response.headers["Content-Security-Policy"] = f"default-src 'none'; {drawing}frame-ancestors 'none'"
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if path.startswith("/api/"):
@@ -153,7 +164,10 @@ async def validation_error(request: Request, exc: RequestValidationError):
     errors = exc.errors()
     first = errors[0] if errors else {}
     field = ".".join(str(p) for p in first.get("loc", [])[1:]) or "request"
-    return JSONResponse({"detail": f"{field}: {first.get('msg', 'invalid value')}", "errors": [
+    detail = f"{field}: {first.get('msg', 'invalid value')}"
+    if field == "email":
+        detail = "Enter a valid email address, like name@example.com"
+    return JSONResponse({"detail": detail, "errors": [
         {"loc": e.get("loc"), "msg": e.get("msg")} for e in errors
     ]}, status_code=422)
 
@@ -186,5 +200,5 @@ def health():
     }
 
 
-for module in (auth, catalog, documents, notes, ai, agent, audio, decks, research, research_lab, activity, playback, lookup, mfa, study, quizzes, goals, collections, shares, exports, ops, tts, transcribe):
+for module in (auth, catalog, documents, notes, ai, agent, audio, decks, research, research_lab, activity, library, playback, lookup, mfa, study, quizzes, goals, collections, shares, exports, ops, tts, transcribe):
     app.include_router(module.router, prefix="/api")

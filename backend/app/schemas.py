@@ -1,5 +1,5 @@
 """Pydantic request schemas."""
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -58,7 +58,16 @@ class DocumentUpdate(BaseModel):
     offline: bool | None = None
 
 
-class ProgressUpdate(BaseModel):
+ClientId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+class Waited(BaseModel):
+    """A change that may have been made offline: `age` is how many seconds ago. Left out for a change sent at once."""
+
+    age: float | None = Field(default=None, ge=0, le=366 * 86400)
+
+
+class ProgressUpdate(Waited):
     chapter_index: int = Field(ge=0)
     scroll_ratio: float = Field(ge=0, le=1)
     mode: Literal["Reader", "Zen", "Vibe"] | None = None
@@ -77,7 +86,8 @@ class Marks(BaseModel):
     outline: LineColor | None = None
 
 
-class HighlightCreate(BaseModel):
+class HighlightCreate(Waited):
+    id: ClientId | None = None
     chapter_index: int = Field(ge=0)
     text: str = Field(min_length=1, max_length=5000)
     category: HighlightCategory = "Important"
@@ -86,7 +96,7 @@ class HighlightCreate(BaseModel):
     pinned: bool = False
 
 
-class HighlightUpdate(BaseModel):
+class HighlightUpdate(Waited):
     category: HighlightCategory | None = None
     note: str | None = None
     marks: Marks | None = None
@@ -108,14 +118,16 @@ class SketchCreate(BaseModel):
     points: list[list[float]] = Field(min_length=1, max_length=5000)
 
 
-class BookmarkCreate(BaseModel):
+class BookmarkCreate(Waited):
+    id: ClientId | None = None
     chapter_index: int = Field(ge=0)
     scroll_ratio: float = Field(default=0, ge=0, le=1)
     label: str = Field(default="Bookmark", max_length=300)
 
 
 # ─── Notes ────────────────────────────────────────────────────────────────────
-class NoteCreate(BaseModel):
+class NoteCreate(Waited):
+    id: ClientId | None = None
     title: str = Field(min_length=1, max_length=300)
     content: str = ""
     quote: str | None = None
@@ -126,7 +138,7 @@ class NoteCreate(BaseModel):
     ai_payload: dict | None = None
 
 
-class NoteUpdate(BaseModel):
+class NoteUpdate(Waited):
     title: str | None = Field(default=None, min_length=1, max_length=300)
     content: str | None = None
     category: str | None = Field(default=None, max_length=30)
@@ -382,6 +394,7 @@ class TTSIn(BaseModel):
     glossary: dict[str, str] | None = None  # term → respelling, used for the sound only
     natural: bool = False  # add per-sentence human variation
     position: str | None = Field(default=None, max_length=8)  # start | mid | end of a paragraph
+    human: bool = True  # let a human voice of the same language and gender stand in for a free one
 
 
 class OverviewIn(AIScope):

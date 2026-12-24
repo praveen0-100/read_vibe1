@@ -125,7 +125,11 @@ function Player({ id, onBack }) {
       <div className="qe-top"><button className="text-button" onClick={onBack}><ArrowLeft size={14} /> All quizzes</button></div>
       <h2 className="qe-h">{quiz.title}</h2>
       <QuizRunner questions={quiz.questions} onExit={onBack} exitLabel="Done"
-        onDone={(score, total) => total && api.quizzes.attempt(id, score, total).catch(() => {})} />
+        onDone={async (score, total, answers) => {
+          if (!answers.length) return [];
+          try { return (await api.quizzes.attempt(id, score, Math.max(1, total), answers)).answers; }
+          catch (e) { notify(`This attempt was not saved: ${e.message}`, 'error'); return []; }
+        }} />
     </div>
   );
 }
@@ -177,11 +181,11 @@ function NewQuiz({ open, onClose, onCreated }) {
   );
 }
 
-export default function QuizStudio() {
+export default function QuizStudio({ startWith }) {
   const { notify, dataVersion } = useApp();
   const [version, setVersion] = useState(0);
   const list = useQuery(() => api.quizzes.list(), [version, dataVersion]);
-  const [view, setView] = useState({ mode: 'list' });
+  const [view, setView] = useState(startWith ? { mode: 'play', id: startWith } : { mode: 'list' });
   const [creating, setCreating] = useState(false);
   const items = list.data?.items || [];
   const back = () => { setView({ mode: 'list' }); setVersion((v) => v + 1); };

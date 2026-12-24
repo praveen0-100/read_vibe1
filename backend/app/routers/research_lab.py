@@ -241,7 +241,7 @@ def _collect_sources(db, user, p, body: IntegrityIn) -> list[dict]:
         d = db.get(Document, doc_id)
         if d and d.owner_id == user.id:
             seen.add(d.id)
-            items.append({"label": d.title, "kind": "upload", "text": "\n\n".join(c.content for c in d.chapters)})
+            items.append({"label": d.title, "kind": "upload", "text": "\n\n".join(c.flat for c in d.chapters)})
     if body.include_pages:
         for pg in _pages(p):
             items.append({"label": pg["title"], "kind": "web", "text": pg.get("text", ""), "url": pg.get("url")})
@@ -249,7 +249,7 @@ def _collect_sources(db, user, p, body: IntegrityIn) -> list[dict]:
         rows = db.scalars(select(Document).where(Document.owner_id == user.id).order_by(Document.updated_at.desc()).limit(30))
         for d in rows:
             if d.id not in seen:
-                items.append({"label": d.title, "kind": "library", "text": "\n\n".join(c.content for c in d.chapters)})
+                items.append({"label": d.title, "kind": "library", "text": "\n\n".join(c.flat for c in d.chapters)})
     return items
 
 

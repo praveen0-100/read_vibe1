@@ -12,8 +12,10 @@ import { formatClock, formatDuration } from '../../lib/format';
 import { playlistActions, usePlaylists } from '../../lib/playlists';
 import { queueActions, slim, useQueue } from '../../lib/queue';
 import { detectLanguage, speechTag } from '../../lib/languages';
-import { loadVoices, Narrator, pickVoice, pickVoiceForLang, speak, speechSupported } from '../../lib/speech';
-import { useNaturalVoice } from '../../hooks/useNaturalVoice';
+import { loadVoices, Narrator, pickVoice, pickVoiceForLang, speechSupported } from '../../lib/speech';
+import { useNaturalVoice, useVoiceChoices, voiceSpeaks } from '../../hooks/useNaturalVoice';
+import { TONE_FEEL } from '../../lib/narrationStyle';
+import VoiceOptions from '../../components/audio/VoiceOptions';
 import { useScriptTranslation } from '../../hooks/useScriptTranslation';
 import ReadLanguage from '../../components/reader/ReadLanguage';
 import { Cover, EmptyState, ErrorState, Menu, PageLoader, ProgressBar, Skeleton, Switch, Tabs } from '../../components/ui';
@@ -62,6 +64,10 @@ export default function Player({ bookId, slot = null, visible = true, autoplay =
   const sourceLang = useMemo(() => detectLanguage((book.data?.script || []).slice(0, 2).flatMap((c) => c.segments.slice(0, 20).map((x) => x.text)).join(' ')), [book.data]);
   const { script: viewScript, status: tr } = useScriptTranslation(book.data?.script, tlang, sourceLang);
   const viewLang = tr.ready ? tlang : sourceLang;
+  // a Humor or Tough book is acted that way by a natural voice, except where the text gives its own direction
+  const feel = TONE_FEEL[book.data?.tone];
+  const actedScript = useMemo(() => (feel ? viewScript.map((c) => ({ ...c, segments: c.segments.map((s) => (s.emotion && s.emotion !== 'neutral' ? s : { ...s, emotion: feel })) })) : viewScript), [viewScript, feel]);
+  const natural = useVoiceChoices();
   useEffect(() => { if (tr.error) notify(`Translation failed: ${tr.error}`, 'error'); }, [tr.error]); // eslint-disable-line
   useEffect(() => { if (tr.note) notify(tr.note, 'warning'); }, [tr.note]); // eslint-disable-line
 
@@ -102,22 +108,25 @@ export default function Player({ bookId, slot = null, visible = true, autoplay =
   // load script once book + voices are known
   useEffect(() => {
     const b = book.data;
-    if (!b || b.status !== 'ready') return;
+    if (!b || b.status !== 'ready' || !nv.ready) return; // starting earlier would begin in the device's voice
     const foreign = viewLang !== 'en';
     const voice = foreign ? pickVoiceForLang(voices, viewLang) : pickVoice(voices, b.voice || prefs.audio.voice, b.tone);
+    const own = nv.neuralFor(viewLang); // the book's own voice when one was picked for it, else the listener's
+    const neural = own && b.voice?.includes(':') && voiceSpeaks(b.voice, viewLang) ? { ...own, voice: b.voice } : own;
     // a re-load (translation arrived, voices appeared) keeps the listener's place and keeps playing
     const live = narrator.script.length > 0;
     const wasPlaying = live && narrator.playing;
-    narrator.load(viewScript, {
-      rate: b.rate * rate, pitch: b.pitch, voice, lang: speechTag(viewLang), neural: foreign ? nv.neuralFor(viewLang) : null,
+    narrator.load(actedScript, {
+      rate: b.rate * rate, pitch: b.pitch, voice, lang: speechTag(viewLang), neural,
       chapter: live ? narrator.chapter : (startChapter ?? b.position_chapter), segment: live ? narrator.segment : (startChapter != null ? 0 : b.position_segment),
     });
     if (wasPlaying) narrator.play();
     narrator.autoAdvance = prefs.audio.autoAdvance;
     if (autoplay && !autoplayed.current) { autoplayed.current = true; narrator.play(); }
+    if (live) return; // bookmarks and time listened since then are newer than what was loaded
     setBookmarks(b.bookmarks || []);
     totalListened.current = b.listened_seconds || 0;
-  }, [book.data, voices.length, viewScript, viewLang, nv.languages.length, nv.on]); // eslint-disable-line
+  }, [book.data, voices.length, actedScript, viewLang, nv.ready, nv.on]); // eslint-disable-line
 
   // persist position
   const totalListened = useRef(0);
@@ -220,7 +229,7 @@ export default function Player({ bookId, slot = null, visible = true, autoplay =
   }
   if (b.status !== 'ready') return shell(<StillGenerating onReady={book.reload} />);
   if (!b.script?.length) return shell(<EmptyState icon={Headphones} title="Nothing to play" description="This audiobook has no narration. Rebuild it from its document." action="Rebuild" onAction={rebuild} />);
-  if (!speechSupported) return shell(<ErrorState error={{ message: 'This browser has no speech engine. Try Chrome, Edge or Safari, or download the narration script.' }} />);
+  if (!speechSupported && !nv.available) return shell(<ErrorState error={{ message: 'This browser has no speech engine. Try Chrome, Edge or Safari, or download the narration script.' }} />);
 
   const elapsed = narrator.elapsedSeconds;
   const total = narrator.totalSeconds || b.duration_seconds;
@@ -230,6 +239,11 @@ export default function Player({ bookId, slot = null, visible = true, autoplay =
     narrator.setRate(b.rate * r);
   };
   const changeVoice = (name) => {
+    if (name.includes(':')) {
+      book.setData((d) => ({ ...d, voice: name })); // the script reloads with it, at the same place
+      api.audio.update(bookId, { voice: name }).catch(() => {});
+      return;
+    }
     const v = voices.find((x) => x.name === name);
     narrator.setVoice(v);
     api.audio.update(bookId, { voice: name }).catch(() => {});
@@ -336,7 +350,9 @@ export default function Player({ bookId, slot = null, visible = true, autoplay =
         <Menu trigger={<span className="speed-btn">{rate}× <ChevronDown size={13} /></span>} label="Playback speed" align="up"
           items={SPEEDS.map((s) => ({ label: `${s}×`, checked: s === rate, onClick: () => changeRate(s) }))} />
         <ReadLanguage languages={nv.languages} value={tlang} onChange={setTlang} status={tr} sourceLang={sourceLang} align="up" />
-        {voices.length > 0 && (
+        {nv.on ? (
+          <select className="voice-select" value={narrator.clips?.voice || ''} onChange={(e) => changeVoice(e.target.value)} aria-label="Voice"><VoiceOptions voices={natural} lang={viewLang} /></select>
+        ) : voices.length > 0 && (
           <select className="voice-select" value={voiceName} onChange={(e) => changeVoice(e.target.value)} aria-label="Voice">
             {voices.filter((v) => /^en/i.test(v.lang) || v.name === voiceName).map((v) => <option key={v.name} value={v.name}>{v.name.replace(/Microsoft |Google /, '')}</option>)}
           </select>

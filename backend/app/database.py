@@ -6,10 +6,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import quote
 
-from sqlalchemy import create_engine, event
+import numpy as np
+from sqlalchemy import LargeBinary, create_engine, event, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ArgumentError
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.types import TypeDecorator, UserDefinedType
 
 from .config import get_settings
 
@@ -99,6 +101,44 @@ class Base(DeclarativeBase):
     pass
 
 
+EMBEDDING_DIM = 256
+
+
+class _PgVector(UserDefinedType):
+    """The pgvector column type."""
+
+    cache_ok = True
+
+    def __init__(self, *_dimensions):
+        pass
+
+    def get_col_spec(self, **_kw) -> str:
+        return f"vector({EMBEDDING_DIM})"
+
+
+class Embedding(TypeDecorator):
+    """A sentence vector (numpy float32 row): `vector` on PostgreSQL, raw float32 bytes on SQLite."""
+
+    impl = LargeBinary
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        return dialect.type_descriptor(_PgVector() if dialect.name == "postgresql" else LargeBinary())
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        value = np.asarray(value, dtype=np.float32)
+        return "[" + ",".join(f"{x:.6g}" for x in value) + "]" if dialect.name == "postgresql" else value.tobytes()
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if dialect.name == "postgresql":
+            return np.array(value.strip("[]").split(","), dtype=np.float32)
+        return np.frombuffer(value, dtype=np.float32)
+
+
 def get_db() -> Iterator[Session]:
     db = SessionLocal()
     try:
@@ -110,6 +150,14 @@ def get_db() -> Iterator[Session]:
 def init_db() -> None:
     from . import models  # noqa: F401  (registers tables)
 
+    if engine.dialect.name == "postgresql":
+        engine.dialect.ischema_names["vector"] = _PgVector  # so reading the existing columns recognises it
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        except SQLAlchemyError as exc:
+            raise RuntimeError("Library search needs the pgvector extension. Enable `vector` on the PostgreSQL database "
+                               "(Supabase: Database > Extensions; others: CREATE EXTENSION vector) and start again.") from exc
     Base.metadata.create_all(bind=engine)
     _add_missing_columns()
 
@@ -119,7 +167,7 @@ def _add_missing_columns() -> None:
 
     Covers nullable/defaulted columns only — use Alembic for renames, drops and type changes.
     """
-    from sqlalchemy import inspect, text
+    from sqlalchemy import inspect
 
     inspector = inspect(engine)
     with engine.begin() as conn:

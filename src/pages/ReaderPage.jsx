@@ -7,7 +7,7 @@ import {
   Clock3, CloudDownload, Download, Headphones, LayoutGrid, List, Loader2, Moon, MoreHorizontal, Pause, Play, Search, Share2, Maximize, Minimize, Sparkles,
   StickyNote, Trash2, Type, WifiOff, X,
 } from 'lucide-react';
-import { api, cachedRead } from '../api/client';
+import { api, cachedDocument, outbox } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useQuery } from '../hooks/useAsync';
 import { useIsMobile } from '../hooks/useMediaQuery';
@@ -16,9 +16,12 @@ import { AmbientEngine } from '../lib/ambient';
 import ListenOptions from '../components/reader/ListenOptions';
 const AudioStudioPage = React.lazy(() => import('./AudioStudioPage'));
 import { formatMinutes } from '../lib/format';
+import { findParagraph, jumpTarget, progressAt } from '../lib/jump';
 import { offline } from '../lib/offline';
-import { READING_FONTS, READING_WIDTHS } from '../lib/prefs';
-import { loadVoices, Narrator, pickVoice, pickVoiceForLang, speak, speechSupported } from '../lib/speech';
+import { saveBookOffline } from '../lib/offlineBook';
+import { READING_FONTS, READING_WIDTHS, templateClass } from '../lib/prefs';
+import { loadVoices, Narrator, pickVoice, pickVoiceForLang, speechSupported } from '../lib/speech';
+import { sayAloud } from '../lib/sayAloud';
 import { chunkAtSpaces, detectLanguage, SENTENCE_RE, speechTag } from '../lib/languages';
 import { findSpeakers, splitParagraph, stripDirections } from '../lib/stageDirections';
 import { useNaturalVoice } from '../hooks/useNaturalVoice';
@@ -26,11 +29,16 @@ import OverviewLauncher from '../components/audio/OverviewLauncher';
 import ReadLanguage from '../components/reader/ReadLanguage';
 import { useChapterTranslation } from '../hooks/useChapterTranslation';
 import OverviewSheet from '../components/audio/OverviewSheet';
-import { clearSpokenWord, showSpokenWord, wordAtPoint } from '../lib/spokenWord';
+import { useStored } from '../hooks/useStored';
+import { clearSpokenWord, sentenceAt, showSpokenWord, wordAtPoint } from '../lib/spokenWord';
 import { VibePlayer } from '../lib/vibeMusic';
 import { EmptyState, ErrorState, Field, Menu, Modal, PageLoader, ProgressBar } from '../components/ui';
-import ChapterText, { splitParagraphs } from '../components/reader/ChapterText';
+import ChapterText from '../components/reader/ChapterText';
+import TranslateSheet from '../components/reader/TranslateSheet';
+import { spokenText, splitParagraphs } from '../lib/blocks';
 import MobileReader from '../components/reader/MobileReader';
+import { Panel, RunHead, TextbookEnd, TextbookSide } from '../components/reader/TextbookPage';
+import { inkOf } from '../lib/textbook';
 import OriginalPane from '../components/reader/OriginalPane';
 import LookUpSheet from '../components/reader/LookUpSheet';
 import AboutBook from '../components/reader/AboutBook';
@@ -83,14 +91,14 @@ export default function ReaderPage() {
 function Reader({ docId }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { prefs, setPrefs, notify, openAI, confirm, refreshData } = useApp();
+  const { prefs, setPrefs, notify, openAI, confirm, refreshData, waiting } = useApp();
   const getScroller = useMainScroller();
 
   // ─── Document & content ────────────────────────────────────────────────────
   // the last copy of this book stored on the device opens it at once; the server's answer refreshes it a moment later
   const cachedDoc = useRef(undefined);
   if (cachedDoc.current === undefined) {
-    const c = cachedRead(`/documents/${docId}`);
+    const c = cachedDocument(docId);
     cachedDoc.current = c?.status === 'ready' && c.chapter_count > 0 ? c : null;
   }
   const [doc, setDoc] = useState(cachedDoc.current);
@@ -109,6 +117,15 @@ function Reader({ docId }) {
   const [readLang, setReadLangState] = useState(() => { try { return localStorage.getItem(langKey) || prefs.languages?.reader || 'orig'; } catch { return 'orig'; } });
   const setReadLang = (code) => { setReadLangState(code); try { localStorage.setItem(langKey, code); } catch { /* private mode */ } };
   const sourceLang = useMemo(() => detectLanguage(rawChapter?.content), [rawChapter]);
+  // both languages next to each other, and tapping a word to translate it: remembered on this device for every book
+  const [beside, setBeside] = useStored('readvibe.beside', false);
+  const [tapTranslate, setTapTranslate] = useStored('readvibe.taptranslate', false);
+  const partner = sourceLang === 'en' ? 'ta' : 'en';
+  const helpers = {
+    beside, tap: tapTranslate, toggleTap: () => setTapTranslate(!tapTranslate),
+    toggleBeside: () => { if (!beside && (readLang === 'orig' || readLang === sourceLang)) setReadLang(partner); setBeside(!beside); },
+  };
+  const [translating, setTranslating] = useState(null); // {text, sentence, from, to, paragraph}
   const [lookup, setLookup] = useState(null); // text being looked up (dictionary + Wikipedia)
   const [report, setReport] = useState(null); // text being reported as an extraction error
   const [shareOpen, setShareOpen] = useState(false);
@@ -116,6 +133,7 @@ function Reader({ docId }) {
   const [bvChrome, setBvChrome] = useState(false); // the header is tucked away in book view; true while it is revealed
   const bvTimer = useRef(null);
   const { chapter, status: tr } = useChapterTranslation(rawChapter, readLang, sourceLang);
+  const original = useMemo(() => (beside && chapter?.translated ? { content: rawChapter.content, lang: sourceLang } : null), [beside, chapter, rawChapter, sourceLang]);
   const [chapterLoading, setChapterLoading] = useState(false);
   const chapterCache = useRef(new Map());
   const [highlights, setHighlights] = useState([]);
@@ -127,7 +145,7 @@ function Reader({ docId }) {
   const pagedRef = useRef(paged);
   pagedRef.current = paged;
   const pendingScroll = useRef(cachedDoc.current ? (params.get('chapter') != null ? 0 : cachedDoc.current.scroll_ratio) : null); // ratio to restore
-  const pendingFind = useRef(params.get('q'));
+  const pendingFind = useRef(jumpTarget(params));
   const [searchQuery, setSearchQuery] = useState(params.get('q') || '');
   const [view, setView] = useState('reader'); // reader | original | split — original is available for PDFs
   const [pdfPage, setPdfPage] = useState(null); // page the reader chose by hand; cleared whenever the text moves on
@@ -159,11 +177,14 @@ function Reader({ docId }) {
           offlinePkg.current = pkg;
           setOfflineMode(true);
           setDoc(pkg.document);
-          setHighlights(pkg.highlights || []);
-          setBookmarks(pkg.bookmarks || []);
+          await outbox.ready;
+          setHighlights((h) => (h.length ? h : outbox.apply('highlight', pkg.highlights, docId)));
+          setBookmarks((b) => (b.length ? b : outbox.apply('bookmark', pkg.bookmarks, docId)));
           setModeState(pkg.document.last_mode || 'Reader');
-          pendingScroll.current = pkg.document.scroll_ratio;
-          setChapterIndex(pkg.document.current_chapter || 0);
+          const place = outbox.place(docId) || { chapter_index: pkg.document.current_chapter || 0, scroll_ratio: pkg.document.scroll_ratio };
+          const wanted = params.get('chapter');
+          pendingScroll.current = wanted != null ? 0 : place.scroll_ratio;
+          setChapterIndex(Math.min(Math.max(0, wanted != null ? Number(wanted) : place.chapter_index), pkg.document.chapter_count - 1));
         } else setLoadError(err);
       }
     })();
@@ -227,8 +248,7 @@ function Reader({ docId }) {
     const el = articleRef.current;
     if (!main || !el) return;
     if (pendingFind.current) {
-      const needle = pendingFind.current.toLowerCase();
-      const p = [...el.querySelectorAll('[data-p]')].find((n) => n.textContent.toLowerCase().includes(needle));
+      const p = findParagraph(el, pendingFind.current);
       pendingFind.current = null;
       if (p) { p.scrollIntoView({ block: 'center' }); p.classList.add('flash'); setTimeout(() => p.classList.remove('flash'), 1600); return; }
     }
@@ -240,12 +260,12 @@ function Reader({ docId }) {
 
   const saveTimer = useRef(null);
   const saveProgress = useCallback((immediate = false) => {
-    if (!doc || chapterIndex == null || offlineMode) return;
+    if (!doc || chapterIndex == null) return;
     clearTimeout(saveTimer.current);
     const run = () => api.documents.progress(docId, { chapter_index: chapterIndex, scroll_ratio: Number(ratioRef.current.toFixed(4)), mode })
-      .then((r) => setDocProgress(r.progress)).catch(() => {});
+      .then((r) => setDocProgress(r.progress ?? progressAt(doc.chapters, chapterIndex, ratioRef.current))).catch(() => {});
     if (immediate) run(); else saveTimer.current = setTimeout(run, 1500);
-  }, [doc, chapterIndex, docId, mode, offlineMode]);
+  }, [doc, chapterIndex, docId, mode]);
 
   useEffect(() => {
     const main = getScroller();
@@ -309,8 +329,16 @@ function Reader({ docId }) {
       setChapter((c) => (c ? { ...c } : c)); // re-run scroll restore
     } else setChapterIndex(i);
     setTocOpen(false);
-    if (params.get('chapter') || params.get('q')) setParams({}, { replace: true });
+    if (params.get('chapter') || params.get('q') || params.get('p')) setParams({}, { replace: true });
   }, [doc, chapterIndex, params, setParams]);
+
+  // a link to a place in the book that is already open (a citation, a search result) only changes the address
+  const seenParams = useRef(params);
+  useEffect(() => {
+    if (seenParams.current === params) return;
+    seenParams.current = params;
+    if (params.get('chapter') != null) goChapter(Number(params.get('chapter')), { find: jumpTarget(params) });
+  }, [params, goChapter]);
 
   const setMode = (m) => {
     pendingScroll.current = computeRatio();
@@ -349,12 +377,13 @@ function Reader({ docId }) {
   useEffect(() => { if (tr.error) notify(`Translation failed: ${tr.error}`, 'error'); }, [tr.error]); // eslint-disable-line
   useEffect(() => { if (tr.note) notify(tr.note, 'warning'); }, [tr.note]); // eslint-disable-line
   const langToggle = (compact) => (
-    <ReadLanguage languages={nv.languages} value={readLang} onChange={setReadLang} status={tr} sourceLang={sourceLang} compact={compact} />
+    <ReadLanguage languages={nv.languages} value={readLang} onChange={setReadLang} status={tr} sourceLang={sourceLang} helpers={helpers} compact={compact} />
   );
   const sheets = (
     <>
       <AboutBook doc={doc} enabled={prefs.reading.aboutBook !== false} />
       {lookup && <LookUpSheet term={lookup} lang={sourceLang || 'en'} onClose={() => setLookup(null)} onExplain={(t) => { setLookup(null); openAI({ documentId: docId, chapterIndex, selection: t, tool: 'explain', tab: 'tools', nonce: Date.now() }); }} />}
+      {translating && <TranslateSheet item={translating} docId={docId} chapterIndex={chapterIndex} languages={nv.languages} neuralFor={nv.neuralFor} notify={notify} onClose={() => setTranslating(null)} />}
       {shareOpen && <ShareSheet documentId={docId} title={doc.title} onClose={() => setShareOpen(false)} />}
       {report && <ReportSheet documentId={docId} chapterIndex={chapterIndex} text={report} onClose={() => setReport(null)} />}
     </>
@@ -383,7 +412,8 @@ function Reader({ docId }) {
   const segMeta = useRef([]);
   const buildScript = useCallback((ch, cast = [], gender = {}) => {
     const paras = splitParagraphs(ch.content);
-    const visible = paras.map((para) => (para.length < 70 && /^#{1,3}\s/.test(para) ? para.replace(/^#+\s*/, '') : para)); // headings render without their marker
+    const lang = detectLanguage(ch.content);
+    const visible = paras.map((para) => spokenText(para, lang)).map((para) => (para.length < 70 && /^#{1,3}\s/.test(para) ? para.replace(/^#+\s*/, '') : para)); // headings render without their marker
     const speakers = findSpeakers(visible); // characters of a play: a voice each, and their labels are never read out
     // casting: a man's part goes to the man's voice, a woman's to the woman's (judged from pronouns in the text);
     // anyone unclear takes the less-used voice. Characters sharing a voice are kept apart by a pitch offset.
@@ -503,8 +533,21 @@ function Reader({ docId }) {
 
   // ─── Tap a word: read from it (jump straight there while playing) ──────────
   const [wordMenu, setWordMenu] = useState(null); // {word, p, start, pos}
+  /** Open the translation of `text`, taken from paragraph `p` (character `at`) of the page or of its original side. */
+  const translateText = useCallback((text, { p = null, at = 0, original: fromOriginal = false } = {}) => {
+    const paras = splitParagraphs((fromOriginal ? rawChapter : chapter)?.content);
+    const index = p ?? paras.findIndex((x) => x.includes(text));
+    const from = detectLanguage(text) === 'en' && /[A-Za-z]/.test(text) ? 'en' : fromOriginal ? sourceLang : chapterLang;
+    const chosen = readLang !== 'orig' && readLang !== from ? readLang : from === 'en' ? 'ta' : 'en';
+    setTranslating({
+      text, from, to: from === sourceLang ? chosen : sourceLang, paragraph: index >= 0 ? index : null,
+      sentence: index >= 0 && text.length < 200 ? sentenceAt(paras[index], p == null ? paras[index].indexOf(text) : at) : '',
+    });
+  }, [chapter, rawChapter, chapterLang, sourceLang, readLang]);
+
   const onWordTap = useCallback((hit) => {
-    if (narrator.playing) { setWordMenu(null); startListening(hit.p, hit.start); return; }
+    if (narrator.playing) { setWordMenu(null); startListening(hit.p, hit.original ? 0 : hit.start); return; }
+    if (tapTranslate) { setWordMenu(null); translateText(hit.word, { p: hit.p, at: hit.start, original: hit.original }); return; }
     const host = surfaceRef.current?.getBoundingClientRect();
     if (!host) return;
     const below = hit.rect.top - host.top < 120;
@@ -516,7 +559,7 @@ function Reader({ docId }) {
         below,
       },
     });
-  }, [narrator, startListening]);
+  }, [narrator, startListening, tapTranslate, translateText]);
 
   const onArticleClick = useCallback((e) => {
     if (e.target.closest('mark[data-hl], a, button, .selection-toolbar, .popover, .modal') || window.getSelection()?.toString()) return;
@@ -542,7 +585,8 @@ function Reader({ docId }) {
     const w = wordMenu;
     setWordMenu(null);
     if (!w) return;
-    if (action === 'listen') startListening(w.p, w.start);
+    if (action === 'listen') startListening(w.p, w.original ? 0 : w.start);
+    else if (action === 'translate') translateText(w.word, { p: w.p, at: w.start, original: w.original });
     else if (action === 'define') openAI({ documentId: docId, chapterIndex, selection: w.word, tool: 'define', tab: 'tools', nonce: Date.now() });
     else if (action === 'explain') openAI({ documentId: docId, chapterIndex, selection: w.word, tool: 'explain', tab: 'tools', nonce: Date.now() });
     else if (action === 'ask') openAI({ documentId: docId, chapterIndex, selection: w.word, tab: 'chat', nonce: Date.now() });
@@ -700,8 +744,8 @@ function Reader({ docId }) {
       case 'search': setSearchQuery(text.slice(0, 80)); setSearchOpen(true); break;
       case 'define': openAI({ documentId: docId, chapterIndex, selection: text, tool: 'define', tab: 'tools', nonce: Date.now() }); break;
       case 'diagram': openAI({ documentId: docId, chapterIndex, selection: text, tool: 'diagram', tab: 'tools', nonce: Date.now() }); break;
-      case 'listen': speak(stripDirections(text), { rate: prefs.audio.rate, voice: voiceRef.current }); break;
-      case 'translate': window.open(`https://translate.google.com/?sl=auto&tl=${(navigator.language || 'en').slice(0, 2)}&text=${encodeURIComponent(text)}&op=translate`, '_blank', 'noopener'); break;
+      case 'listen': sayAloud(stripDirections(text), { lang: original ? undefined : chapterLang, deviceVoice: voiceRef.current }); break;
+      case 'translate': translateText(text, { original: !!original && !splitParagraphs(chapter.content).some((x) => x.includes(text)) }); break;
       case 'copy': copyPassage(text); break;
       default:
     }
@@ -787,7 +831,7 @@ function Reader({ docId }) {
 
   const saveOffline = async () => {
     try {
-      await offline.save(await api.documents.package(docId));
+      await saveBookOffline(docId);
       await api.documents.update(docId, { offline: true });
       notify('Saved for offline reading');
       refreshData();
@@ -823,6 +867,55 @@ function Reader({ docId }) {
   const canOriginal = !!doc.has_original_view && !offlineMode;
   const isLast = chapterIndex === doc.chapter_count - 1;
   const titleParts = (chapter?.title || meta?.title || '').split(/ · |: /);
+  const textbook = mode === 'Reader' && r.bookStyle === 'textbook';
+  const tool = (name) => openAI({ documentId: docId, chapterIndex, tool: name, nonce: Date.now() });
+  const highlightLines = (
+    <>
+      {highlights.length === 0 && <p className="rail-empty">Select any text to highlight it. Your highlights appear here.</p>}
+      {highlights.slice(-6).reverse().map((h) => (
+        <button key={h.id} className={`highlight-line hl-${categoryColor(h.category)}`} onClick={() => goChapter(h.chapter_index, { find: h.text.slice(0, 40) })}>
+          <i />
+          <span><p>“{h.text.length > 90 ? `${h.text.slice(0, 90)}…` : h.text}”</p><small>{h.category} · section {h.chapter_index + 1}</small></span>
+        </button>
+      ))}
+      {highlights.length > 0 && <button className="text-button small" onClick={() => navigate(`/notes?doc=${docId}`)}>Open notebook →</button>}
+    </>
+  );
+  const bookmarkLines = (
+    <>
+      {bookmarks.map((b) => (
+        <div key={b.id} className="bookmark-line">
+          <button onClick={() => goChapter(b.chapter_index, { ratio: b.scroll_ratio })}><BookmarkIcon size={12} /> <span>{b.label}</span></button>
+          <button className="icon-ghost sm" aria-label="Delete bookmark" onClick={async () => {
+            if (await confirm({ title: 'Delete bookmark?', confirmLabel: 'Delete', danger: true })) {
+              setBookmarks((l) => l.filter((x) => x.id !== b.id));
+              api.documents.removeBookmark(b.id).catch(() => {});
+            }
+          }}><Trash2 size={12} /></button>
+        </div>
+      ))}
+    </>
+  );
+  const nextSection = (
+    <>
+      {!isLast ? (
+        <button className="next-chapter" onClick={() => goChapter(chapterIndex + 1)}>
+          <small>NEXT</small><strong>{doc.chapters[chapterIndex + 1]?.title}</strong><ChevronRight size={18} />
+        </button>
+      ) : <p className="finished-note">🎉 You’ve reached the end of “{doc.title}”.</p>}
+    </>
+  );
+  const chapterCopy = chapterLoading && !chapter ? <PageLoader label="Loading chapter…" /> : chapter && (
+    <ChapterText content={chapter.content} highlights={chapterHighlights} query={searchOpen ? searchQuery : ''}
+      activeParagraph={listen.playing ? listen.paragraph : null} onHighlightClick={onHighlightClick}
+      dropcap={!textbook && chapterLang === 'en'} lead={textbook} docId={docId} original={original} />
+  );
+  const byline = (
+    <div className="reading-meta">
+      <span>{doc.author}</span><span>·</span><span>{meta?.minutes || 1} min read</span>
+      <button className="meta-settings" onClick={() => setSettingsOpen(true)}><Type size={13} /> Aa</button>
+    </div>
+  );
 
   const studioDrawer = studio && createPortal(
     <div className="studio-drawer-wrap" onMouseDown={(e) => e.target === e.currentTarget && setStudio(null)}>
@@ -860,7 +953,7 @@ function Reader({ docId }) {
   if (paged) {
     return (
       <MobileReader
-        fullscreen={{ supported: bv.supported, active: bv.bookView, toggle: bv.toggle }} doc={doc} chapter={chapter} chapterIndex={chapterIndex} chapterLoading={chapterLoading}
+        fullscreen={{ supported: bv.supported, active: bv.bookView, toggle: bv.toggle }} doc={doc} chapter={chapter} original={original} chapterIndex={chapterIndex} chapterLoading={chapterLoading}
         highlights={chapterHighlights} allHighlights={highlights} bookmarks={bookmarks}
         searchOpen={searchOpen} setSearchOpen={setSearchOpen} searchQuery={searchQuery} setSearchQuery={setSearchQuery}
         onToggleBookmark={toggleBookmark}
@@ -898,9 +991,9 @@ function Reader({ docId }) {
   }
 
   return (
-    <div className={`reader-page mode-${mode.toLowerCase()} paper-${r.paper} rs-${r.bookStyle || 'classic'} ${r.focusLine ? 'focus-line' : ''} ${bv.bookView ? 'bookview' : ''} ${bvChrome ? 'bv-chrome' : ''}`}
+    <div className={`reader-page mode-${mode.toLowerCase()} paper-${r.paper} rs-${r.bookStyle || 'classic'} ${templateClass(r.template)} ${r.focusLine ? 'focus-line' : ''} ${bv.bookView ? 'bookview' : ''} ${bvChrome ? 'bv-chrome' : ''}`}
       onPointerMove={r.ruler ? (e) => setRuler(e.clientY) : undefined}>
-      {mode === 'Zen' && <ZenBackdrop palette={zenPreset.palette} />}
+      {mode === 'Zen' && !templateClass(r.template) && <ZenBackdrop palette={zenPreset.palette} />}
       {mode === 'Vibe' && <VibeAurora playing={!!music.playing} getLevels={(n) => player.levels(n)} hue={vibePreset.hue} intensity={prefs.vibe.intensity} />}
       {r.ruler && ruler != null && <div className="reading-ruler" style={{ top: ruler - 22 }} aria-hidden="true" />}
 
@@ -916,7 +1009,7 @@ function Reader({ docId }) {
             <span>{doc.type} · {doc.author}</span>
             <strong>{doc.title}</strong>
           </div>
-          {offlineMode && <span className="offline-chip"><WifiOff size={12} /> Offline copy</span>}
+          {offlineMode && <span className="offline-chip"><WifiOff size={12} /> Offline copy{waiting > 0 && ` · ${waiting} to sync`}</span>}
         </div>
         <ModeSwitch modes={MODES} mode={mode} onChange={setMode} live={{ Zen: ambientOn || timer.running, Vibe: music.playing }} />
         <div className="reader-actions">
@@ -968,10 +1061,10 @@ function Reader({ docId }) {
         <OriginalPane documentId={docId} kind={doc.format === 'PDF' ? 'pdf' : 'blocks'} mode={view === 'split' ? 'split' : 'full'} page={pdfPage ?? paraPage ?? chapter?.page_start ?? meta?.page_start ?? 1}
           sectionTitle={chapter?.title} onPage={setPdfPage} onClose={() => setView('reader')} />
       )}
-      <div className="reader-layout" style={view === 'split' ? { marginRight: 'min(48vw, 760px)' } : view === 'original' ? { display: 'none' } : undefined}>
+      <div className={`reader-layout ${view === 'split' ? 'is-split' : ''}`} style={view === 'split' ? { marginRight: 'min(48vw, 760px)' } : view === 'original' ? { display: 'none' } : undefined}>
         <aside className={`chapter-nav ${tocOpen ? 'open' : ''}`} aria-label="Table of contents">
           <div className="chapter-nav-head">
-            <div><div className="eyebrow">CONTENTS</div><h3>{doc.chapter_count} sections</h3></div>
+            <div><div className="eyebrow">CONTENTS</div><h3>{doc.chapter_count} {doc.chapter_count === 1 ? 'section' : 'sections'}</h3></div>
             <button className="icon-ghost sm toc-close" onClick={() => setTocOpen(false)} aria-label="Close contents"><X size={15} /></button>
           </div>
           <nav>
@@ -1004,29 +1097,42 @@ function Reader({ docId }) {
               onExplain={(t) => { setHlPop(null); openAI({ documentId: docId, chapterIndex, selection: t, tool: 'explain', tab: 'tools', nonce: Date.now() }); }} />
           )}
           <div className="reading-inner" ref={articleRef} onClick={onArticleClick} lang={chapterLang}>
-            <div className="chapter-label">SECTION {String(chapterIndex + 1).padStart(2, '0')} <span>•</span> {doc.chapter_count} TOTAL</div>
-            <h2>{titleParts[0]}{titleParts[1] && <><br /><em>{titleParts.slice(1).join(' · ')}</em></>}</h2>
-            <div className="reading-meta">
-              <span>{doc.author}</span><span>·</span><span>{meta?.minutes || 1} min read</span>
-              <button className="meta-settings" onClick={() => setSettingsOpen(true)}><Type size={13} /> Aa</button>
-            </div>
-            {chapterLoading && !chapter ? <PageLoader label="Loading chapter…" /> : chapter && (
-              <ChapterText content={chapter.content} highlights={chapterHighlights} query={searchOpen ? searchQuery : ''}
-                activeParagraph={listen.playing ? listen.paragraph : null} onHighlightClick={onHighlightClick}
-                dropcap={chapterLang === 'en'} />
-            )}
-            <div className="chapter-end">
-              {!isLast ? (
-                <button className="next-chapter" onClick={() => goChapter(chapterIndex + 1)}>
-                  <small>NEXT</small><strong>{doc.chapters[chapterIndex + 1]?.title}</strong><ChevronRight size={18} />
-                </button>
-              ) : <p className="finished-note">🎉 You’ve reached the end of “{doc.title}”.</p>}
-              <div className="chapter-end-actions">
-                <button className="chip" onClick={() => openAI({ documentId: docId, chapterIndex, tool: 'summarize', nonce: Date.now() })}><Sparkles size={12} /> Summarize this section</button>
-                <button className="chip" onClick={() => openAI({ documentId: docId, chapterIndex, tool: 'quiz', nonce: Date.now() })}><CircleHelp size={12} /> Quiz me</button>
-                <button className="chip" onClick={() => openOverview()}><AudioLines size={12} /> Audio overview</button>
+            {textbook ? (
+              <div className={`tb-page tb-ink-${inkOf(chapterIndex)}`}>
+                <RunHead number={chapterIndex + 1} label={(doc.tags?.[0] || doc.type || 'Section').toUpperCase()} topic={titleParts[0]} book={doc.title} />
+                <div className="tb-grid">
+                  <div className="tb-main">
+                    <h2 className={titleParts.join(' ').length > 60 ? 'long' : ''}>{titleParts[0]}{titleParts[1] && <><br /><em>{titleParts.slice(1).join(' · ')}</em></>}</h2>
+                    {byline}
+                    {chapterCopy}
+                  </div>
+                  {chapter && (
+                    <TextbookSide doc={doc} content={chapter.content} lang={chapterLang} minutes={meta?.minutes || 1} index={chapterIndex} percent={docProgress} onMindMap={() => tool('mindmap')}>
+                      <Panel title={`Highlights · ${highlights.length}`}>{highlightLines}</Panel>
+                      {bookmarks.length > 0 && <Panel title={`Bookmarks · ${bookmarks.length}`}>{bookmarkLines}</Panel>}
+                    </TextbookSide>
+                  )}
+                </div>
+                {chapter && <TextbookEnd content={chapter.content} minutes={meta?.minutes || 1} onSummarize={() => tool('summarize')} onQuiz={() => tool('quiz')} onOverview={() => openOverview()} />}
+                <div className="chapter-end">{nextSection}</div>
+                <div className="tb-foot" aria-hidden="true"><b>{titleParts[0]}</b><span>{doc.author}</span></div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="chapter-label">SECTION {String(chapterIndex + 1).padStart(2, '0')} <span>•</span> {doc.chapter_count} TOTAL</div>
+                <h2>{titleParts[0]}{titleParts[1] && <><br /><em>{titleParts.slice(1).join(' · ')}</em></>}</h2>
+                {byline}
+                {chapterCopy}
+                <div className="chapter-end">
+                  {nextSection}
+                  <div className="chapter-end-actions">
+                    <button className="chip" onClick={() => openAI({ documentId: docId, chapterIndex, tool: 'summarize', nonce: Date.now() })}><Sparkles size={12} /> Summarize this section</button>
+                    <button className="chip" onClick={() => openAI({ documentId: docId, chapterIndex, tool: 'quiz', nonce: Date.now() })}><CircleHelp size={12} /> Quiz me</button>
+                    <button className="chip" onClick={() => openOverview()}><AudioLines size={12} /> Audio overview</button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           <footer className="reader-footer">
             <button className="icon-ghost sm" onClick={() => goChapter(chapterIndex - 1)} disabled={chapterIndex === 0} aria-label="Previous chapter"><ChevronLeft size={16} /></button>
@@ -1043,7 +1149,7 @@ function Reader({ docId }) {
           </footer>
         </article>
 
-        {mode === 'Reader' && (
+        {mode === 'Reader' && !textbook && (
           <aside className="context-rail">
             <div className="rail-card ai-card">
               <Sparkles size={16} />
@@ -1056,29 +1162,12 @@ function Reader({ docId }) {
             </div>
             <div className="rail-card">
               <div className="rail-head"><span>HIGHLIGHTS · {highlights.length}</span></div>
-              {highlights.length === 0 && <p className="rail-empty">Select any text to highlight it. Your highlights appear here.</p>}
-              {highlights.slice(-6).reverse().map((h) => (
-                <button key={h.id} className={`highlight-line hl-${categoryColor(h.category)}`} onClick={() => goChapter(h.chapter_index, { find: h.text.slice(0, 40) })}>
-                  <i />
-                  <span><p>“{h.text.length > 90 ? `${h.text.slice(0, 90)}…` : h.text}”</p><small>{h.category} · section {h.chapter_index + 1}</small></span>
-                </button>
-              ))}
-              {highlights.length > 0 && <button className="text-button small" onClick={() => navigate(`/notes?doc=${docId}`)}>Open notebook →</button>}
+              {highlightLines}
             </div>
             {bookmarks.length > 0 && (
               <div className="rail-card">
                 <div className="rail-head"><span>BOOKMARKS · {bookmarks.length}</span></div>
-                {bookmarks.map((b) => (
-                  <div key={b.id} className="bookmark-line">
-                    <button onClick={() => goChapter(b.chapter_index, { ratio: b.scroll_ratio })}><BookmarkIcon size={12} /> <span>{b.label}</span></button>
-                    <button className="icon-ghost sm" aria-label="Delete bookmark" onClick={async () => {
-                      if (await confirm({ title: 'Delete bookmark?', confirmLabel: 'Delete', danger: true })) {
-                        setBookmarks((l) => l.filter((x) => x.id !== b.id));
-                        api.documents.removeBookmark(b.id).catch(() => {});
-                      }
-                    }}><Trash2 size={12} /></button>
-                  </div>
-                ))}
+                {bookmarkLines}
               </div>
             )}
           </aside>

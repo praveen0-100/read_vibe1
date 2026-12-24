@@ -14,6 +14,7 @@ import AudienceQA from '../components/deck/AudienceQA';
 import { useQuery } from '../hooks/useAsync';
 import { useDeckPlayer, useReducedMotion } from '../hooks/useDeckPlayer';
 import { LAYOUT_LABEL } from '../lib/deckThemes';
+import { sayAloud, stopAloud } from '../lib/sayAloud';
 import { PageLoader } from '../components/ui';
 import SlideView, { ScaledFrame, SLIDE_H, SLIDE_W } from '../components/deck/SlideStage';
 
@@ -77,13 +78,11 @@ export default function DeckPresentPage() {
 
   // ─── Read the notes aloud ───────────────────────────────────────────────────
   const speakNotes = useCallback((text) => {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    synth.cancel();
-    if (text) { const u = new SpeechSynthesisUtterance(text); u.lang = navigator.language; synth.speak(u); }
+    stopAloud();
+    if (text) sayAloud(text);
   }, []);
-  useEffect(() => { if (presenter && a11y.speak && slide) speakNotes(slide.notes); else window.speechSynthesis?.cancel(); }, [p.index, a11y.speak, presenter]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  useEffect(() => { if (presenter && a11y.speak && slide) speakNotes(slide.notes); else stopAloud(); }, [p.index, a11y.speak, presenter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => stopAloud, []);
 
   // ─── Live captions (presenter's microphone → everyone) ──────────────────────
   useEffect(() => {

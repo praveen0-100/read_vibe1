@@ -468,10 +468,11 @@ body:has(.app.in-reader) .toast-stack { bottom: 84px; }
 /* ─── Auth ────────────────────────────────────────────────────────────────── */
 .auth-page { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; background: var(--bg); }
 .auth-hero { position: relative; overflow: hidden; padding: 48px 56px; display: flex; flex-direction: column; justify-content: center; gap: 22px; background: linear-gradient(150deg, #241a15, #14110f 60%); color: #f1ede7; }
-.auth-hero .brand { position: absolute; top: 40px; left: 56px; }
-.auth-hero h1 { font-family: var(--font-display); font-size: clamp(40px, 5vw, 64px); font-weight: 500; letter-spacing: -2px; line-height: 1.02; }
+/* The logo stays in the flow, so the headline can never slide under it; auto margins centre the rest in the space left. */
+.auth-hero .brand { position: relative; z-index: 1; flex-shrink: 0; margin-bottom: 14px; }
+.auth-hero h1 { position: relative; z-index: 1; margin-top: auto; font-family: var(--font-display); font-size: clamp(40px, 5vw, 64px); font-weight: 500; letter-spacing: -2px; line-height: 1.02; }
 .auth-hero h1 em { color: #f09c74; }
-.auth-hero > p { color: #c9bfb5; font-size: 15px; max-width: 460px; }
+.auth-hero > p { position: relative; z-index: 1; color: #c9bfb5; font-size: 15px; max-width: 460px; }
 .auth-features { display: grid; gap: 14px; max-width: 460px; position: relative; z-index: 1; }
 .auth-features li { display: flex; gap: 14px; align-items: flex-start; }
 .auth-features li > span { width: 34px; height: 34px; border-radius: 10px; background: #3a2820; color: #f09c74; display: grid; place-items: center; flex-shrink: 0; }
@@ -479,6 +480,7 @@ body:has(.app.in-reader) .toast-stack { bottom: 84px; }
 .auth-features small { color: #a69b91; font-size: 12px; }
 .auth-glow { position: absolute; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(circle, rgba(232,137,95,.22), transparent 65%); right: -200px; bottom: -180px; }
 .auth-moon { position: absolute; right: 48px; top: 60px; color: rgba(240,156,116,.25); }
+@media (max-width: 1279px) { .auth-moon { display: none; } } /* no clear corner for it beside the headline */
 .auth-panel { display: flex; padding: 32px; overflow-y: auto; }
 .auth-card { width: 100%; max-width: 380px; margin: auto; display: flex; flex-direction: column; gap: 14px; animation: rise .35s var(--ease); }
 .auth-card > * { flex-shrink: 0; min-width: 0; }
@@ -823,7 +825,8 @@ button.doc-card:hover:not(:disabled), .doc-card:has(.doc-card-main:hover) { bord
 .app.in-reader .main { background: #151412; }
 [data-theme='light'] .app.in-reader .main { background: #ebe7e1; }
 .reader-page { min-height: 100%; padding: 20px 30px 60px; position: relative; isolation: isolate; }
-.reader-page > *:not(.zen-backdrop):not(.vibe-equalizer):not(.reading-ruler) { position: relative; z-index: 2; }
+/* :where, so a menu, sheet or pill with a fixed position of its own keeps it */
+:where(.reader-page > *:not(.zen-backdrop):not(.vibe-equalizer):not(.reading-ruler)) { position: relative; z-index: 2; }
 .reader-top { display: flex; align-items: center; gap: 14px; }
 /* keeps the title bar and its actions reachable while the page scrolls, without text sliding underneath them */
 .reader-page > .reader-top:not(.zen-backdrop):not(.vibe-equalizer):not(.reading-ruler) { position: sticky; top: 0; margin: -20px -10px 0; padding: 20px 10px 8px; background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }

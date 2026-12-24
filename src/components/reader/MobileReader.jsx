@@ -7,7 +7,8 @@ import {
   Sparkles, StickyNote, Trash2, Type, WifiOff, X, ChevronUp, SlidersHorizontal, Rows3, Maximize, Minimize, Pause, Play,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { READING_FONTS, READING_STYLES } from '../../lib/prefs';
+import { READER_TEMPLATES, READING_FONTS, READING_STYLES, templateClass } from '../../lib/prefs';
+import { findParagraph } from '../../lib/jump';
 import { flushSync } from 'react-dom';
 import { createCurl, easeInOut, easeOut, snapshotPage } from '../../lib/pageCurl';
 import { wordAtPoint, wordRect } from '../../lib/spokenWord';
@@ -15,6 +16,8 @@ import { playPageTurn } from '../../lib/pageSound';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import { Menu } from '../ui';
 import ChapterText from './ChapterText';
+import { TextbookEnd } from './TextbookPage';
+import { inkOf } from '../../lib/textbook';
 import { DocSearch, categoryColor } from './ReaderTools';
 import ListenSheet from './ListenSheet';
 import PageGrid from './PageGrid';
@@ -60,10 +63,13 @@ function DisplaySheet({ onClose }) {
           <div className="mr-row">
             <span>Page style</span>
             <select value={r.bookStyle || 'classic'} onChange={(e) => set(STYLE_PRESETS[e.target.value])} aria-label="Page style">
-              <option value="encyclopedia">Encyclopedia</option>
-              <option value="classic">Classic novel</option>
-              <option value="clean">Clean</option>
-              <option value="storybook">Storybook</option>
+              {Object.entries(READING_STYLES).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </div>
+          <div className="mr-row">
+            <span>Template</span>
+            <select value={r.template} onChange={(e) => set({ template: e.target.value })} aria-label="Reader, Zen and Vibe template">
+              {Object.entries(READER_TEMPLATES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </div>
           <div className="mr-fonts" role="radiogroup" aria-label="Typeface">
@@ -194,12 +200,13 @@ export default function MobileReader({
   doc, chapter, chapterIndex, chapterLoading, highlights, allHighlights, searchQuery, setSearchQuery, searchOpen, setSearchOpen,
   bookmarks, onToggleBookmark, onDeleteBookmark, onHighlightClick, goChapter, setMode, fullscreen,
   surfaceRef, articleRef, ratioRef, pendingScroll, pendingFind, saveProgress, lastActivity,
-  narrator, listen, startListening, segMeta, onWordTap, lang = 'en', onOverview, languageToggle, transcriptLanguage, offlineMode, saveOffline, onHub, downloadOriginal, listenOptions, navigate, openAI, notify, children,
+  narrator, listen, startListening, segMeta, onWordTap, lang = 'en', original = null, onOverview, languageToggle, transcriptLanguage, offlineMode, saveOffline, onHub, downloadOriginal, listenOptions, navigate, openAI, notify, children,
 }) {
   const { prefs } = useApp();
   const r = prefs.reading;
   const anim = prefs.accessibility.reducedMotion ? 'none' : (r.pageTurn || 'flip');
-  const dk = r.bookStyle === 'encyclopedia';
+  const tb = r.bookStyle === 'textbook'; // the encyclopedia page in the section's ink, closed by the textbook panels
+  const dk = tb || r.bookStyle === 'encyclopedia';
 
   const viewportRef = useRef(null);
   const [dims, setDims] = useState({ w: 0, h: 0 });
@@ -242,6 +249,10 @@ export default function MobileReader({
   const pageOfNeedle = useCallback((needle) => {
     const flow = flowEl();
     if (!flow || !needle) return null;
+    if (typeof needle === 'object') {
+      const el = findParagraph(flow, needle);
+      return el ? { page: pageOfRect(el.getClientRects()[0]), el } : null;
+    }
     const low = needle.toLowerCase();
     const walker = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT);
     let node;
@@ -259,7 +270,7 @@ export default function MobileReader({
   }, [pageOfRect]); // eslint-disable-line
 
   // ─── Paginate (and land on the right page) ────────────────────────────────
-  const typography = `${r.font}|${r.fontSize}|${r.lineHeight}|${r.paragraphSpacing}|${r.align}|${r.letterSpacing || 0}`;
+  const typography = `${r.bookStyle}|${r.font}|${r.fontSize}|${r.lineHeight}|${r.paragraphSpacing}|${r.align}|${r.letterSpacing || 0}|${original ? 'duo' : ''}`;
   useLayoutEffect(() => {
     const flow = flowEl();
     if (!chapter || !flow || !dims.w || !dims.h) return;
@@ -375,6 +386,7 @@ export default function MobileReader({
 
   useEffect(() => {
     const onKey = (e) => {
+      if (e.key === 'Escape' && sheet) { e.stopImmediatePropagation(); setSheet(null); return; }
       if (/input|textarea|select/i.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || sheet) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); turn(1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); turn(-1); }
@@ -615,7 +627,7 @@ export default function MobileReader({
   };
 
   return (
-    <div className={`mobile-reader paper-${r.paper} ${dk ? 'book-dk' : ''} ${chrome ? 'chrome-on' : ''}`} ref={surfaceRef}>
+    <div className={`mobile-reader paper-${r.paper} ${templateClass(r.template)} ${dk ? 'book-dk' : ''} ${tb ? `book-tb tb-ink-${inkOf(chapterIndex)}` : ''} ${chrome ? 'chrome-on' : ''}`} ref={surfaceRef}>
       {dk && <span className="mr-rule" aria-hidden="true" />}
       {dk && (
         <div className="mr-runhead" aria-hidden="true">
@@ -632,7 +644,12 @@ export default function MobileReader({
               <h2 className="mr-title">{title}</h2>
               <ChapterText content={chapter.content} highlights={highlights} query={searchOpen ? searchQuery : ''}
                 activeParagraph={listen.playing ? listen.paragraph : null} onHighlightClick={onHighlightClick}
-                dropcap={!dk && lang === 'en'} lead={dk} />
+                dropcap={!dk && lang === 'en'} lead={dk} docId={doc.id} original={original} />
+              {tb && (
+                <TextbookEnd withNumber content={chapter.content} minutes={meta?.minutes || 1}
+                  onSummarize={() => openAI({ documentId: doc.id, chapterIndex, tool: 'summarize', nonce: Date.now() })}
+                  onQuiz={() => openAI({ documentId: doc.id, chapterIndex, tool: 'quiz', nonce: Date.now() })} onOverview={() => onOverview?.()} />
+              )}
             </>
           )}
         </div>

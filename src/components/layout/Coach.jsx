@@ -24,6 +24,17 @@ export default function Coach() {
     return () => window.removeEventListener('rv:tips-reset', again);
   }, [uid]);
 
+  // A tip waits while a window is open, so the two never lie on top of each other.
+  const [covered, setCovered] = useState(false);
+  useEffect(() => {
+    if (!tip) return undefined;
+    const look = () => setCovered(!!document.querySelector('[role="dialog"]:not(.coach-modal)'));
+    look();
+    const mo = new MutationObserver(look);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [tip]);
+
   const mark = useCallback((k) => setSeen((s) => { const n = { ...s, [k]: 1 }; saveSeen(uid, n); return n; }), [uid]);
 
   // Give a page a moment to settle before anything appears on top of it.
@@ -80,7 +91,7 @@ export default function Coach() {
           </div>
         </div>
       )}
-      {!step && tip && (
+      {!step && tip && !covered && (
         <aside className={`coach-tip ${pathname.startsWith('/read') ? 'in-read' : ''}`} role="note" aria-label={`How to use ${tip.title}`}>
           <header><HelpCircle size={16} /><strong>{tip.title}</strong><button onClick={closeTip} aria-label="Close tip"><X size={15} /></button></header>
           <ul>{tip.bullets.map((b) => <li key={b}>{b}</li>)}</ul>

@@ -1,7 +1,7 @@
 // "About this book": shown once, the first time a document is opened (switch off in Reading settings).
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Clock3, Headphones } from 'lucide-react';
-import { formatMinutes } from '../../lib/format';
+import { formatMinutes, pluralize } from '../../lib/format';
 import { Modal } from '../ui';
 
 const key = (id) => `rv.about.${id}`;
@@ -18,7 +18,7 @@ export default function AboutBook({ doc, enabled, onStart }) {
       footer={<button className="primary-button" onClick={() => { close(); onStart?.(); }}>Start reading</button>}>
       <p className="muted" style={{ marginTop: 0 }}>{doc.author}</p>
       <ul className="about-facts">
-        <li><BookOpen size={14} /> {doc.chapter_count || doc.chapters?.length || 1} sections · {(doc.word_count || 0).toLocaleString()} words</li>
+        <li><BookOpen size={14} /> {pluralize(doc.chapter_count || doc.chapters?.length || 1, 'section')} · {(doc.word_count || 0).toLocaleString()} words</li>
         <li><Clock3 size={14} /> About {formatMinutes(minutes)} to read</li>
         <li><Headphones size={14} /> About {formatMinutes(Math.round(minutes * 1.15))} to listen</li>
       </ul>

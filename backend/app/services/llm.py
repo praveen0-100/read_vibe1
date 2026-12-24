@@ -175,7 +175,7 @@ def _est_tokens(system: str, messages: list[dict]) -> int:
     return int((len(system) + sum(len(m.get("content") or "") for m in messages)) / 3.2)
 
 
-def _post(p: Provider, system: str, messages: list[dict], max_tokens: int, json_mode: bool = False, fast: bool = False, temperature: float = 0.4) -> str:
+def _request(p: Provider, system: str, messages: list[dict], max_tokens: int, json_mode: bool = False, fast: bool = False, temperature: float = 0.4) -> tuple[dict, dict]:
     headers = {"Content-Type": "application/json"}
     if p.key:
         headers["Authorization"] = f"Bearer {p.key}"
@@ -203,6 +203,11 @@ def _post(p: Provider, system: str, messages: list[dict], max_tokens: int, json_
         body["max_tokens"] = max(600, min(body["max_tokens"], room))
         if "gpt-oss" in body["model"]:
             body["reasoning_effort"] = "low" if (fast or json_mode) else "medium"  # reasoning models: keep thinking short, the budget is tight
+    return body, headers
+
+
+def _post(p: Provider, system: str, messages: list[dict], max_tokens: int, json_mode: bool = False, fast: bool = False, temperature: float = 0.4) -> str:
+    body, headers = _request(p, system, messages, max_tokens, json_mode, fast, temperature)
     res = httpx.post(p.url, json=body, headers=headers, timeout=get_settings().llm_timeout_seconds)
     res.raise_for_status()
     data = res.json()
@@ -360,6 +365,95 @@ def complete_json(system: str, prompt: str, schema: dict, max_tokens: int = 6000
         return data
 
     return _run(f"{system}\n\n{guide}", [{"role": "user", "content": prompt}], max_tokens, accept, json_mode=True, fast=fast, temperature=temperature)  # type: ignore[return-value]
+
+
+class VisibleText:
+    """Feeds on raw streamed text and gives back only what the reader should see: <think>…</think> blocks are dropped, even
+    when a tag arrives split over several chunks."""
+
+    OPEN, CLOSE = "<think>", "</think>"
+
+    def __init__(self):
+        self.buffer, self.hidden = "", False
+
+    def feed(self, chunk: str) -> str:
+        self.buffer += chunk
+        out = ""
+        while self.buffer:
+            tag = self.CLOSE if self.hidden else self.OPEN
+            at = self.buffer.lower().find(tag)
+            if at >= 0:
+                if not self.hidden:
+                    out += self.buffer[:at]
+                self.buffer, self.hidden = self.buffer[at + len(tag):], not self.hidden
+                continue
+            keep = next((n for n in range(min(len(tag) - 1, len(self.buffer)), 0, -1) if tag.startswith(self.buffer[-n:].lower())), 0)
+            if not self.hidden:
+                out += self.buffer[:len(self.buffer) - keep]
+            self.buffer = self.buffer[len(self.buffer) - keep:] if keep else ""
+            break
+        return out
+
+    def end(self) -> str:
+        rest, self.buffer = ("" if self.hidden else self.buffer), ""
+        return rest
+
+
+def sse_events(response: httpx.Response):
+    """The JSON payloads of a server-sent-event stream, until it ends or says [DONE]."""
+    for line in response.iter_lines():
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            return
+        if payload:
+            data = json.loads(payload)
+            if data.get("error"):
+                raise ValueError(f"stream error: {str(data['error'])[:160]}")
+            yield data
+
+
+def _stream(p: Provider, system: str, messages: list[dict], max_tokens: int):
+    body, headers = _request(p, system, messages, max_tokens)
+    visible = VisibleText()
+    with httpx.stream("POST", p.url, json={**body, "stream": True}, headers=headers, timeout=get_settings().llm_timeout_seconds) as res:
+        if res.status_code >= 400:
+            res.read()  # so the error text is available to _cooldown_for
+        res.raise_for_status()
+        for data in sse_events(res):
+            text = visible.feed((((data.get("choices") or [{}])[0].get("delta")) or {}).get("content") or "")
+            if text:
+                yield text
+    if tail := visible.end():
+        yield tail
+
+
+def stream_text(system: str, messages: list[dict], max_tokens: int = 3000):
+    """The reply as it is written: yields ("delta", text), and ("reset", "") when a provider broke off half-way and the next one
+    starts the answer again. Raises LLMUnavailable when nobody could finish it."""
+    last = "No LLM configured"
+    for p in _usable(_providers()):
+        sent = False
+        try:
+            for text in _stream(p, system, messages, max_tokens):
+                sent = sent or bool(text.strip())
+                yield "delta", text
+            if not sent:
+                raise ValueError("empty response")
+            _used.label = _label(p)
+            _last_error.pop(p.name, None)
+            return
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+            last = (f"{p.name}: HTTP {status}" if status else f"{p.name}: {type(exc).__name__} {exc}")[:200]
+            _last_error[p.name] = last
+            log.warning("LLM provider %s failed while streaming: %s", p.name, last)
+            if status not in (400, 413) and not isinstance(exc, ValueError):
+                _mark_down(p, _cooldown_for(exc))
+            if sent:
+                yield "reset", ""
+    raise LLMUnavailable(last)
 
 
 READER_SYSTEM = (

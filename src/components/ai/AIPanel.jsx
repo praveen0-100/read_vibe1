@@ -9,7 +9,9 @@ import { api } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { useQuery } from '../../hooks/useAsync';
 import { useDictation } from '../../hooks/useDictation';
-import { speak } from '../../lib/speech';
+import { applyDelta } from '../../lib/sse';
+import { paragraphLink } from '../../lib/jump';
+import { sayAloud } from '../../lib/sayAloud';
 import { Cover, ErrorState, RichText, Segmented, Spinner } from '../ui';
 import Diagram from './Diagram';
 import MindMap from './MindMap';
@@ -79,11 +81,13 @@ function DiagramView({ ctx, saveNote }) {
   );
 }
 
-function ChatView({ ctx, saveNote, openChapter, openTool, initialQuestion }) {
+function ChatView({ ctx, saveNote, openCitation, openTool, initialQuestion }) {
   const key = `${ctx.documentId}:${ctx.chapterIndex ?? 'all'}`;
   const [history, setHistory] = useState(() => chatMemory.get(key) || []);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [live, setLive] = useState({ text: '', status: '' }); // the reply while it is being written
+  const request = useRef(null);
   const bottomRef = useRef(null);
   const sentInitial = useRef(false);
   const { notify, prefs } = useApp();
@@ -93,6 +97,8 @@ function ChatView({ ctx, saveNote, openChapter, openTool, initialQuestion }) {
   useEffect(() => { setHistory(chatMemory.get(key) || []); }, [key]);
   useEffect(() => { chatMemory.set(key, history); }, [key, history]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [history, loading]);
+  useEffect(() => { if (live.text) bottomRef.current?.scrollIntoView({ block: 'end' }); }, [live.text]);
+  useEffect(() => () => request.current?.abort(), []);
 
   const send = async (text) => {
     const q = (text ?? input).trim();
@@ -101,20 +107,30 @@ function ChatView({ ctx, saveNote, openChapter, openTool, initialQuestion }) {
     const next = [...history, { role: 'user', content: q }];
     setHistory(next);
     setLoading(true);
+    setLive({ text: '', status: '' });
+    const ctrl = new AbortController();
+    request.current = ctrl;
+    let written = '';
     try {
-      const res = await api.agent.chat({
+      const res = await api.agent.chatLive({
         document_id: ctx.documentId, chapter_index: ctx.chapterIndex, message: q,
         history: history.slice(-8).filter((m) => !m.error && m.role !== 'notice').map(({ role, content }) => ({ role, content })), selection: ctx.selection || null,
         reply_language: prefs.languages?.ai && prefs.languages.ai !== 'auto' ? prefs.languages.ai : undefined,
-      });
+      }, (event) => {
+        written = applyDelta(written, event);
+        setLive((v) => ({ text: written, status: event.type === 'status' ? event.text : event.type === 'delta' ? '' : v.status }));
+      }, ctrl.signal);
       setHistory([...next, {
         role: 'assistant', content: res.reply, citations: res.citations, engine: res.engine, affect: res.affect,
         actions: res.actions, suggestions: res.suggestions, safety: res.safety,
       }, ...(res.switched ? [{ role: 'notice', content: `The AI model Vibe was using kept failing, so it switched to ${res.switched.to}. Your conversation continues as normal.` }] : [])]);
     } catch (err) {
-      setHistory([...next, { role: 'assistant', content: err.message, error: true }]);
+      if (err.name !== 'AbortError') setHistory([...next, { role: 'assistant', content: err.message, error: true }]);
+      else if (written.trim()) setHistory([...next, { role: 'assistant', content: written.trim(), stopped: true }]);
+      else setHistory(history);
     } finally {
       setLoading(false);
+      setLive({ text: '', status: '' });
     }
   };
 
@@ -135,7 +151,7 @@ function ChatView({ ctx, saveNote, openChapter, openTool, initialQuestion }) {
 
   return (
     <div className="chat-view">
-      <div className="chat-history" aria-live="polite">
+      <div className="chat-history" aria-live={loading ? 'off' : 'polite'}>
         {history.length === 0 && (
           <div className="chat-bubble assistant intro">
             <Sparkles size={13} />
@@ -152,12 +168,13 @@ function ChatView({ ctx, saveNote, openChapter, openTool, initialQuestion }) {
               {m.citations?.length > 0 && (
                 <div className="citations">
                   {m.citations.map((c, j) => (
-                    <button key={j} className="citation-tag" onClick={() => openChapter(c.chapter_index, c.snippet)} title={c.snippet}>
-                      <BookOpen size={11} /> {c.chapter_title || `Chapter ${c.chapter_index + 1}`}
+                    <button key={j} className="citation-tag" onClick={() => openCitation(c)} title={c.snippet}>
+                      <BookOpen size={11} /> <span>{c.document_id && c.document_id !== ctx.documentId ? `${c.document_title} · ` : ''}{c.chapter_title || `Chapter ${c.chapter_index + 1}`}</span>
                     </button>
                   ))}
                 </div>
               )}
+              {m.stopped && <small className="muted">Stopped before the end.</small>}
               {m.actions?.length > 0 && (
                 <div className="agent-actions">
                   {m.actions.map((a, j) => <span key={j} className="agent-action"><Check size={11} /> {a.label}</span>)}
@@ -175,14 +192,18 @@ function ChatView({ ctx, saveNote, openChapter, openTool, initialQuestion }) {
                     </>
                   )}
                   <button onClick={() => navigator.clipboard?.writeText(m.content)} aria-label="Copy answer"><Copy size={12} /></button>
-                  <button onClick={() => speak(m.content.replace(/\*/g, ''))} aria-label="Read aloud"><Volume2 size={12} /></button>
+                  <button onClick={() => sayAloud(m.content)} aria-label="Read aloud"><Volume2 size={12} /></button>
                   <button onClick={() => saveNote({ title: history[i - 1]?.content.slice(0, 120) || 'Chat answer', content: m.content, category: 'AI Insight', note_type: 'ai_insight' })} aria-label="Save to notes"><BookmarkPlus size={12} /></button>
                 </div>
               )}
             </div>
           </div>
         )))}
-        {loading && <div className="chat-bubble assistant loading"><Sparkles size={13} /><div className="typing-dots"><span /><span /><span /></div></div>}
+        {loading && (live.text ? (
+          <div className="chat-bubble assistant writing"><Sparkles size={13} /><div className="chat-content"><RichText text={live.text} /></div></div>
+        ) : (
+          <div className="chat-bubble assistant loading"><Sparkles size={13} /><div className="typing-dots"><span /><span /><span /></div>{live.status && <small role="status">{live.status}</small>}</div>
+        ))}
         <div ref={bottomRef} />
       </div>
       <div className="suggested-prompts">
@@ -198,7 +219,9 @@ function ChatView({ ctx, saveNote, openChapter, openTool, initialQuestion }) {
             {dictation.state === 'working' ? <span className="typing-dots"><span /><span /><span /></span> : dictation.state === 'recording' ? <Square size={13} /> : <Mic size={15} />}
           </button>
         )}
-        <button className="send-btn" disabled={!input.trim() || loading} aria-label="Send"><Send size={15} /></button>
+        {loading
+          ? <button type="button" className="send-btn" onClick={() => request.current?.abort()} aria-label="Stop writing"><Square size={13} /></button>
+          : <button className="send-btn" disabled={!input.trim()} aria-label="Send"><Send size={15} /></button>}
       </form>
     </div>
   );
@@ -249,6 +272,11 @@ export default function AIPanel() {
   const openChapter = (index, snippet) => {
     closeAI();
     navigate(`/read/${documentId}?chapter=${index}${snippet ? `&q=${encodeURIComponent(snippet.split(/\s+/).slice(0, 6).join(' ').replace(/[…"“”]/g, ''))}` : ''}`);
+  };
+  const openCitation = (c) => {
+    if (c.paragraph_index == null) return openChapter(c.chapter_index, c.snippet);
+    closeAI();
+    return navigate(paragraphLink({ document_id: documentId, ...c }));
   };
   const askChat = (q) => set({ tab: 'chat', question: q, nonce: Date.now() });
   const openTool = (id) => set({ tab: 'tools', tool: id, question: undefined, nonce: Date.now() });
@@ -313,7 +341,7 @@ export default function AIPanel() {
         <div className="panel-content">
           {!documentId || !doc ? (docDetail.loading ? <AILoading stage="Opening document…" /> : null)
             : ai.tab === 'chat' ? (
-              <ChatView key={`${ctx.documentId}-${chapterIndex}-${ai.nonce || ''}`} ctx={ctx} saveNote={saveNote} openChapter={openChapter} openTool={openTool} initialQuestion={ai.question} />
+              <ChatView key={`${ctx.documentId}-${chapterIndex}-${ai.nonce || ''}`} ctx={ctx} saveNote={saveNote} openCitation={openCitation} openTool={openTool} initialQuestion={ai.question} />
             ) : activeTool ? (
               <>
                 <button className="back-link" onClick={() => setTool(null)}><ArrowLeft size={14} /> All tools</button>

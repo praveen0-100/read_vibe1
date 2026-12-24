@@ -89,9 +89,9 @@ def _audiobook_runner(config: dict):
                     raise RuntimeError("The audiobook was deleted")
                 if d is None:
                     raise RuntimeError("The source document was deleted")
-                chapters = [(c.position, c.title, c.content) for c in d.chapters if selected is None or c.position in selected]
+                chapters = [(c.position, c.title, c.spoken) for c in d.chapters if selected is None or c.position in selected]
                 if not chapters:
-                    chapters = [(c.position, c.title, c.content) for c in d.chapters]  # the chosen chapters no longer exist: read them all
+                    chapters = [(c.position, c.title, c.spoken) for c in d.chapters]  # the chosen chapters no longer exist: read them all
                 ctx.update("Splitting chapters", 30)
                 script, total = [], 0
                 for i, ch in enumerate(chapters):

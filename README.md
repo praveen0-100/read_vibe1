@@ -94,6 +94,7 @@ Behind a reverse proxy, raise its body limit too — `deploy/nginx.conf` sets `c
 - **Claim checking** — `POST /api/research/verify` grades a statement against chosen sources (lexical evidence, labelled as such), returns quoted passages with chapter/paragraph/page, and flags sources that disagree or give different figures. UI: Research → Claim checker.
 - **Audio Overview styles** — Deep Dive, Brief, Critique, Debate, Lecture, Revision; every statement is checked against the document and carries `source_refs` (only when the overview is in the document's own language).
 - **Durable jobs** — jobs store their config, can be cancelled or retried (`/api/jobs/{id}/retry`), and jobs left running by a restart are re-queued or failed honestly on startup.
+- **Human-sounding voices** — pace, pitch and loudness vary from passage to passage, and the rest after each sentence depends on what was said. The free voices are Microsoft's native ones (Tamil, Telugu, Malayalam, Kannada first). With a key, **Sarvam Bulbul** (Indian languages, including Punjabi and Odia), **Gemini** or **Orpheus on Groq** (English) reads instead, in the same language and gender, and the free voice takes over if it stops. See Settings → Audio → Human voices.
 - **Languages** — Settings → Audio → Languages: reader, narration, AI answers and overview languages are chosen independently.
 
 Not done: OCR for scanned PDFs (needs an OCR engine such as Tesseract on the server; scanned PDFs still get a clear error), EPUB/DOCX/PPTX original preview, bounding-box highlights, knowledge graph, presenter Q&A, Indic ASR/TTS evaluation (Project Vaani), an external task queue (Redis/RabbitMQ) and the measured quality benchmarks.
@@ -112,7 +113,7 @@ Not done: OCR for scanned PDFs (needs an OCR engine such as Tesseract on the ser
 - **Look Up** — `GET /api/lookup?term=&lang=`: dictionary (English single words) + Wikipedia summary, cached 7 days, failures degrade per section; phrases skip the dictionary and offer "Explain with AI".
 - **Outline** — `GET /api/documents/{id}/outline` (chapter offsets). **Settings** — letter spacing and an optional "About this book" card on first open.
 - Already present from earlier passes: page-turn/curl in the paged reader, running header + cycling footer, page-grid navigator with "Back to N", bookmarks, Original/Split view, reading ruler, fonts incl. dyslexic-friendly.
-- Not built: two-page landscape spreads, in-book image viewer (extraction keeps text only), scrubber live previews, continuous-scroll mode, community "popular highlights" (needs many users), offset-anchored offline sync queue, Flutter client.
+- Not built: two-page landscape spreads, scrubber live previews, continuous-scroll mode, community "popular highlights" (needs many users), Flutter client.
 
 ### Platform hardening & study (production-grade additions)
 
@@ -141,6 +142,17 @@ Loaded last so it can settle conflicts between the older sheets. Verified with `
 - **Share links** — public, read-only, expiring page of a book's highlights (`/s/<token>`), optional notes, instant revoke. Only a hash of the token is stored; unknown/expired/revoked links return the same 404.
 - **Export** — highlights as Markdown/CSV, study cards as an Anki-importable file or CSV (formula-injection guarded).
 - **Installable app (PWA)** — manifest + icons + service worker (`public/`): `/api/*` is never cached, hashed assets are cache-first, navigations are network-first with an offline page.
+
+### Library search, study coach, two-language reading, offline changes and figures (Dec 2026)
+
+- **Ask library** (`/ask`) — one question to every book. `services/library_search.py` blends BM25 with embeddings (a small static model shipped in `app/assets/embedding`, no key or GPU); vectors use pgvector on PostgreSQL and a BLOB on SQLite. Answers cite the exact paragraph; without an AI model the best sentences are quoted word for word.
+- **Measured results** — `backend/benchmarks/results/retrieval.md`, made by `python -m benchmarks.retrieval` (add `--answers 100` for answers and citations). It uses public question sets (SQuAD 2.0, NFCorpus), with separate questions for tuning.
+- **Live answers** — the AI companion and Ask library show the reply while it is written (server-sent events, `services/sse.py`).
+- **Study coach** (Study → Coach) — weak topics from quiz mistakes and flashcard reviews, each linked to its paragraph, and a daily plan up to an exam date.
+- **Two languages** — in the reader's language menu: original and translation side by side (stacked on a phone), and tap a word to translate it, hear it and save it as a flashcard.
+- **Offline changes** — highlights, notes, bookmarks and the reading position made without a connection wait on the device (`src/lib/outbox.js`) and are sent in order on reconnect. The newest edit wins; a note changed in both places keeps both versions.
+- **Pictures, tables and equations** — kept from EPUB, DOCX, PPTX, ODT, HTML, Markdown, LaTeX and PDF (pictures and ruled tables) by `services/assets.py`, `mathtext.py` and `pdf_layout.py`; the text format is in `services/blocks.py`. Books added before this keep only their text: upload them again. Equations in a PDF, and tables without lines, still come in as plain text.
+- **PostgreSQL** needs the `vector` extension; the app creates it on start if its database user may.
 
 ### Full screen book view
 

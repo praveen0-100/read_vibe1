@@ -147,7 +147,7 @@ export default function UploadModal() {
 
           <div className="modal-actions">
             {done.length > 0 && !busy && <button className="secondary-button" onClick={() => { close(); navigate('/library'); }}>View library</button>}
-            <button className="primary-button" onClick={startAll} disabled={!ready}>
+            <button className="primary-button" onClick={ready ? startAll : () => inputRef.current?.click()} disabled={!ready && busy}>
               <Upload size={15} /> {ready ? `Upload ${ready} file${ready > 1 ? 's' : ''}` : busy ? 'Processing…' : 'Choose files'}
             </button>
           </div>

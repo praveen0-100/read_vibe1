@@ -15,19 +15,23 @@ export const TONES = [
   { id: 'whisper', label: 'Whisper', hint: 'Hushed, for the late night', pace: 'slow', energy: 'low', articulation: 'balanced', emotion: 'whisper', natural: false },
 ];
 
+// the three audiobook personalities as a feeling the voice can act
+export const TONE_FEEL = { Humor: 'playful', Tough: 'serious' };
+
 const BY_ID = Object.fromEntries(TONES.map((t) => [t.id, t]));
-const state = { tone: 'natural', pitch: 0 };
+const state = { tone: 'natural', pitch: 0, human: true };
 
 /** Called whenever the audio preferences change. */
 export function setNarrationStyle(audio = {}) {
   state.tone = BY_ID[audio.narrationTone] ? audio.narrationTone : 'natural';
   state.pitch = Math.max(-10, Math.min(10, Number(audio.pitch) || 0));
+  state.human = audio.human !== false;
 }
 
 export const narrationStyle = () => ({ ...state });
 
 /** Part of every clip's cache key: a different tone or pitch is a different recording. */
-export const styleKey = () => `${state.tone}:${state.pitch}`;
+export const styleKey = () => `${state.tone}:${state.pitch}${state.human ? '' : 'free'}`;
 
 /** The delivery for one line: the text's own direction first, then the listener's tone and pitch. */
 export function withStyle(delivery) {
@@ -41,5 +45,6 @@ export function withStyle(delivery) {
     energy: delivery?.energy ?? t.energy,
     articulation: delivery?.articulation ?? t.articulation,
     natural: delivery?.natural ?? t.natural,
+    human: state.human,
   };
 }

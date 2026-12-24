@@ -3,6 +3,9 @@ import React, { memo, useMemo } from 'react';
 import { escapeRegExp } from '../../lib/format';
 import { categoryColor } from './ReaderTools';
 import { describeMarks, markPresentation } from '../../lib/annotations';
+import { looksLikeHeading } from '../../lib/textbook';
+import { parseBlock, splitParagraphs } from '../../lib/blocks';
+import Block from './Block';
 
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
@@ -34,8 +37,12 @@ function markProps(h) {
   return pres ? { className: `hl ${pres.className}${note}${pin}`, style: pres.style } : { className: `hl hl-${categoryColor(h.category)}${note}${pin}` };
 }
 
-function Paragraph({ text, index, highlights, query, active, lead, onHighlightClick }) {
+/** `original`: the untranslated side of a side-by-side page. It carries data-o, so read-aloud and jumps keep using the main text. */
+function Paragraph({ text, index, highlights, query, active, lead, heading, docId, original = false, onHighlightClick }) {
+  const block = useMemo(() => parseBlock(text), [text]);
+  const attrs = original ? { 'data-o': index } : { 'data-p': index };
   const nodes = useMemo(() => {
+    if (block) return null;
     const ranges = [];
     highlights.forEach((h) => highlightRanges(text, h).forEach(([s, e]) => ranges.push({ s, e, h })));
     if (query && query.length >= 2) {
@@ -64,28 +71,47 @@ function Paragraph({ text, index, highlights, query, active, lead, onHighlightCl
     });
     if (cursor < text.length) out.push(text.slice(cursor));
     return out;
-  }, [text, highlights, query, onHighlightClick]);
+  }, [block, text, highlights, query, onHighlightClick]);
+
+  if (block) return <Block block={block} docId={docId} index={index} active={active} attrs={attrs} />;
 
   const isQuote = /^["“].{10,}["”]$/.test(text);
   const isHeading = text.length < 70 && /^#{1,3}\s/.test(text);
-  if (isHeading) return <h3 data-p={index} className="in-chapter-heading">{text.replace(/^#+\s*/, '')}</h3>;
+  if (isHeading) return <h3 {...attrs} className="in-chapter-heading">{text.replace(/^#+\s*/, '')}</h3>;
+  // an unmarked heading keeps its text nodes, so highlights and read-aloud positions still land in it
+  if (heading) return <p {...attrs} role="heading" aria-level={3} className={`in-chapter-heading ${active ? 'reading-now' : ''}`}>{nodes}</p>;
   const Tag = isQuote ? 'blockquote' : 'p';
   const isLead = lead && Tag === 'p' && text.split(' ').length <= 70;
-  return <Tag data-p={index} className={[active && 'reading-now', isLead && 'lead'].filter(Boolean).join(' ') || undefined}>{nodes}</Tag>;
+  return <Tag {...attrs} className={[active && 'reading-now', isLead && 'lead'].filter(Boolean).join(' ') || undefined}>{nodes}</Tag>;
 }
 
 const MemoParagraph = memo(Paragraph);
 
-function ChapterText({ content, highlights, query, activeParagraph, onHighlightClick, dropcap = true, lead = false }) {
-  const paragraphs = useMemo(() => content.split(/\n\s*\n/).map(norm).filter(Boolean), [content]);
+function ChapterText({ content, highlights, query, activeParagraph, onHighlightClick, dropcap = true, lead = false, docId, original = null }) {
+  const paragraphs = useMemo(() => splitParagraphs(content), [content]);
+  const beside = useMemo(() => (original ? splitParagraphs(original.content) : null), [original]);
+  if (beside) {
+    return (
+      <div className="article-copy duo-copy">
+        {paragraphs.map((p, i) => (
+          <div key={i} className={`duo ${parseBlock(p) ? 'duo-block' : ''}`}>
+            {beside[i] && !(parseBlock(p)?.kind === 'equation') && (
+              <div className="duo-side" lang={original.lang}><MemoParagraph index={i} text={beside[i]} original docId={docId} highlights={highlights} query={query} onHighlightClick={onHighlightClick} /></div>
+            )}
+            <div className="duo-side duo-main"><MemoParagraph index={i} text={p} docId={docId} highlights={highlights} query={query} active={activeParagraph === i} onHighlightClick={onHighlightClick} /></div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className={`article-copy ${dropcap ? 'with-dropcap' : ''}`}>
       {paragraphs.map((p, i) => (
-        <MemoParagraph key={i} index={i} text={p} highlights={highlights} query={query} active={activeParagraph === i} lead={lead && i === 0} onHighlightClick={onHighlightClick} />
+        <MemoParagraph key={i} index={i} text={p} docId={docId} highlights={highlights} query={query} active={activeParagraph === i} lead={lead && i === 0}
+          heading={lead && looksLikeHeading(p, paragraphs[i + 1])} onHighlightClick={onHighlightClick} />
       ))}
     </div>
   );
 }
 
 export default memo(ChapterText);
-export const splitParagraphs = (content) => content.split(/\n\s*\n/).map(norm).filter(Boolean);

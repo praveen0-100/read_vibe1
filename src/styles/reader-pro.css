@@ -156,9 +156,9 @@ html body .reader-page.mode-zen .reading-inner .chapter-end,
 html body .reader-page.mode-zen .reading-inner .next-chapter,
 html body .reader-page.mode-zen .reading-surface .reader-footer { border-color: rgba(235, 228, 255, .22); }
 html body .reader-page.mode-zen .reading-inner .next-chapter strong { color: #fbfaff; }
-/* the header steps back while reading and returns on hover or keyboard focus */
+/* the header stays fully opaque: faded, its title was unreadable and the panels showed through it */
 @media (hover: hover) and (min-width: 900px) {
-  html body .reader-page.mode-zen > .reader-top { opacity: .28; transition: opacity .5s ease; }
+  html body .reader-page.mode-zen > .reader-top { opacity: 1; }
   html body .reader-page.mode-zen > .reader-top:hover,
   html body .reader-page.mode-zen > .reader-top:focus-within { opacity: 1; }
 }

@@ -71,12 +71,9 @@ html body .reader-page.rs-clean .reading-inner .next-chapter * { color: #fff; }
 html body .reader-page.rs-clean .reading-inner .next-chapter small { display: none; }
 html body .reader-page.rs-clean mark[data-hl] { border-radius: 4px; }
 
-/* ─── Reader: Storybook (cream page, serif, drop cap, yellow header band) ─ */
-html body .reader-page.rs-storybook { --story-yellow: #ffe08a; --story-cream: #fffdf3; }
+/* ─── Reader: Storybook (cream page, serif, drop cap; the top bar follows the app theme) ─ */
+html body .reader-page.rs-storybook { --story-cream: #fffdf3; }
 html body .reader-page.rs-storybook:not(.paper-night):not(.paper-contrast) .reading-surface { --paper-bg: var(--story-cream); --paper-text: #2a2418; --paper-muted: #8a7d5e; --paper-line: #eadfbf; --paper-accent: #b8860b; box-shadow: 0 30px 60px -34px rgba(120, 90, 20, .45); border-radius: 26px; }
-html body .reader-page.rs-storybook:not(.paper-night):not(.paper-contrast) { background: var(--story-cream); }
-html body .reader-page.rs-storybook > .reader-top { background: var(--story-yellow) !important; color: #2a2418; border-radius: 0 0 30px 30px; box-shadow: 0 16px 30px -22px rgba(120, 90, 20, .55); }
-html body .reader-page.rs-storybook > .reader-top :is(button, .reader-title, .reader-title *) { color: #2a2418; }
 html body .reader-page.rs-storybook .reading-inner > h2 { font-family: 'Libre Baskerville', Georgia, serif; font-weight: 700; letter-spacing: -.01em; }
 html body .reader-page.rs-storybook .reading-inner .chapter-label { color: #8a7d5e; }
 html body .reader-page.rs-storybook .reading-surface .article-copy { font-family: 'Libre Baskerville', Georgia, serif; }
@@ -101,9 +98,6 @@ html body .reader-page.rs-storybook .reading-inner .next-chapter small { color: 
 .mini-cover-md > span, .mini-cover-sm > span { display: none; }
 .library-grid .doc-card .progress-track, html body .library-grid .doc-info .progress-track { flex: none !important; height: 4px !important; margin: 4px 0 2px; }
 .library-grid .doc-card .progress-fill { height: 100%; }
-html body .reader-page.rs-storybook > .reader-top :is(.view-toggle, .tool-group, .back-button, .hub-button, .reader-actions > button, .translate-menu > button) { background: rgba(255, 255, 255, .6) !important; border-color: transparent !important; box-shadow: none !important; }
-html body .reader-page.rs-storybook > .reader-top :is(.view-toggle button, .tool-group button, .hub-button, .back-button) { color: #2a2418 !important; }
-html body .reader-page.rs-storybook > .reader-top .view-toggle button.on { background: #2a2418 !important; color: #fff !important; }
 html body .reader-page.rs-clean .reading-inner > h2::after { display: none !important; }
 html body .reader-page.rs-clean .reading-surface .article-copy > p:first-of-type::first-letter { float: none !important; font: inherit !important; color: inherit !important; margin: 0 !important; }
 

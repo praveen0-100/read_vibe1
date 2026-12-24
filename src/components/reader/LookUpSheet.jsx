@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookA, ExternalLink, Globe, Loader2, Sparkles, Volume2, X } from 'lucide-react';
 import { api } from '../../api/client';
-import { speak } from '../../lib/speech';
+import { sayAloud } from '../../lib/sayAloud';
 import AIMeaning from '../ai/AIMeaning';
 
 export default function LookUpSheet({ term, lang = 'en', context = '', onClose, onExplain }) {
@@ -20,8 +20,8 @@ export default function LookUpSheet({ term, lang = 'en', context = '', onClose, 
   useEffect(() => { ref.current?.focus(); }, []);
 
   const pronounce = () => {
-    if (data?.dictionary?.audio) new Audio(data.dictionary.audio).play().catch(() => speak(data.dictionary.word));
-    else speak(term);
+    if (data?.dictionary?.audio) new Audio(data.dictionary.audio).play().catch(() => sayAloud(data.dictionary.word));
+    else sayAloud(term);
   };
 
   return (

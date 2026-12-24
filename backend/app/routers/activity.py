@@ -8,7 +8,7 @@ from ..deps import DB, CurrentUser, get_owned
 from ..models import Audiobook, Chapter, Deck, Document, Highlight, Job, Note, ReadingSession, ResearchProject
 from ..schemas import SessionCreate
 from ..serializers import job_out
-from ..services import jobs
+from ..services import jobs, library_search, nlp
 
 router = APIRouter(tags=["activity"])
 
@@ -81,11 +81,9 @@ def global_search(user: CurrentUser, db: DB, q: str = Query(min_length=1, max_le
         Document.owner_id == user.id,
         or_(func.lower(Document.title).like(like), func.lower(Document.author).like(like), func.lower(Document.description).like(like)),
     ).limit(8)).all()
-    passages = db.execute(
-        select(Chapter.document_id, Chapter.position, Chapter.title, Chapter.content, Document.title)
-        .join(Document, Document.id == Chapter.document_id)
-        .where(Document.owner_id == user.id, func.lower(Chapter.content).like(like)).limit(8)
-    ).all()
+    # as you type: no translation calls, and the last word may be unfinished
+    hits, _ = library_search.search(db, user.id, q, 8, translate_query=False, typing=True) if len(q.strip()) > 1 else ([], [])
+    passages = library_search.citations(db, hits)
     notes = db.scalars(select(Note).where(
         Note.owner_id == user.id, or_(func.lower(Note.title).like(like), func.lower(Note.content).like(like), func.lower(Note.quote).like(like))
     ).limit(8)).all()
@@ -94,14 +92,18 @@ def global_search(user: CurrentUser, db: DB, q: str = Query(min_length=1, max_le
         ResearchProject.owner_id == user.id, or_(func.lower(ResearchProject.title).like(like), func.lower(ResearchProject.topic).like(like))
     ).limit(5)).all()
 
+    words = [w for w in nlp.content_words(q)] or [q.lower()]
+
     def snippet(text: str) -> str:
-        i = text.lower().find(q.lower())
-        start = max(0, i - 60)
-        return ("…" if start else "") + text[start : i + len(q) + 80].replace("\n", " ") + "…"
+        """The part of the passage around the first query word (its beginning when it matched by meaning)."""
+        found = [i for i in (text.lower().find(w) for w in words) if i >= 0]
+        start = max(0, min(found) - 60) if found else 0
+        return ("…" if start else "") + text[start:start + 170] + ("…" if start + 170 < len(text) else "")
 
     return {
         "documents": [{"id": d.id, "title": d.title, "author": d.author, "type": d.doc_type, "color": d.color, "progress": d.progress} for d in docs],
-        "passages": [{"document_id": p[0], "chapter_index": p[1], "chapter_title": p[2], "snippet": snippet(p[3]), "document_title": p[4]} for p in passages],
+        "passages": [{"document_id": p["document_id"], "chapter_index": p["chapter_index"], "chapter_title": p["chapter_title"], "paragraph_index": p["paragraph_index"],
+                      "snippet": snippet(p["text"]), "document_title": p["document_title"]} for p in passages],
         "notes": [{"id": n.id, "title": n.title, "category": n.category, "snippet": (n.content or "")[:120]} for n in notes],
         "highlights": [{"id": h.id, "document_id": h.document_id, "chapter_index": h.chapter_index, "text": h.text, "category": h.category} for h in highlights],
         "projects": [{"id": p.id, "title": p.title, "status": p.status} for p in projects],

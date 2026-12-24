@@ -43,7 +43,7 @@ _index_cache = _LRU(64)
 
 
 def _scope(doc: Document, chapter_index: int | None) -> tuple[str, str, list[tuple[int, str, str]]]:
-    chapters = [(c.position, c.title, c.content) for c in doc.chapters]
+    chapters = [(c.position, c.title, c.flat) for c in doc.chapters]
     if chapter_index is not None and 0 <= chapter_index < len(chapters):
         ch = chapters[chapter_index]
         return ch[1], ch[2], [ch]
@@ -71,7 +71,7 @@ def _index(doc: Document) -> nlp.BM25Index:
     key = _cache_key(doc, "bm25")
     idx = _index_cache.get(key)
     if idx is None:
-        idx = nlp.BM25Index(nlp.build_passages([(c.position, c.title, c.content) for c in doc.chapters]))
+        idx = nlp.BM25Index(nlp.build_passages([(c.position, c.title, c.flat) for c in doc.chapters]))
         _index_cache.set(key, idx)
     return idx
 
@@ -219,7 +219,7 @@ def summarize(doc: Document, chapter_index: int | None, depth: str) -> dict:
     key = _cache_key(doc, "summary", chapter_index, depth)
     if not llm.available() and (hit := _cache.get(key)) is not None:
         return hit
-    corpus = [c.content for c in doc.chapters]
+    corpus = [c.prose for c in doc.chapters]
     result = None
     if llm.available():
         spec = _DEPTH_SPEC[depth]
@@ -300,20 +300,20 @@ def explain(selection: str, mode: str, doc: Document | None) -> dict:
             return _with_engine(data, llm.provider_name())
         except llm.LLMUnavailable as exc:
             log.info("explain fallback: %s", exc)
-    full = "\n\n".join(c.content for c in doc.chapters) if doc else ""
+    full = "\n\n".join(c.flat for c in doc.chapters) if doc else ""
     return nlp.explain(selection, mode, full or context)
 
 
 def define_in_document(term: str, doc: Document | None) -> list[str]:
     if doc is None:
         return []
-    return nlp.find_definitions(term, "\n\n".join(c.content for c in doc.chapters), 3)
+    return nlp.find_definitions(term, "\n\n".join(c.prose for c in doc.chapters), 3)
 
 
 def compare(doc: Document, chapter_index: int | None, a: str, b: str) -> dict:
     _, text, _ = _scope(doc, chapter_index)
     if chapter_index is not None and (a.lower() not in text.lower() or b.lower() not in text.lower()):
-        text = "\n\n".join(c.content for c in doc.chapters)  # widen scope when the chapter lacks a concept
+        text = "\n\n".join(c.prose for c in doc.chapters)  # widen scope when the chapter lacks a concept
     result = nlp.compare(text, a, b)
     if llm.available():
         try:
@@ -580,7 +580,7 @@ def quiz(doc: Document, chapter_index: int | None, count: int) -> dict:
             return _with_engine(data, llm.provider_name())
         except llm.LLMUnavailable as exc:
             log.info("quiz fallback: %s", exc)
-    return _with_engine(nlp.quiz(text, count, corpus=[c.content for c in doc.chapters]), "local")
+    return _with_engine(nlp.quiz(text, count, corpus=[c.prose for c in doc.chapters]), "local")
 
 
 def recommendations(doc: Document, highlight_count: int) -> list[dict]:

@@ -194,3 +194,10 @@ def test_lab_is_private_to_owner(client, auth, demo):
                                ("post", "integrity/check", {}), ("get", "disclosure", None)):
         r = getattr(client, method)(f"/api/research/{pid}/{path}", headers=demo, **({"json": body} if body is not None else {}))
         assert r.status_code == 404, path
+
+
+def test_paper_details_are_read_without_html_codes():
+    from app.services.research import _clean
+    assert _clean("Memory &amp; Cognition") == "Memory & Cognition"
+    assert _clean("Food &amp;amp; Mood in <i>Homo sapiens</i>") == "Food & Mood in Homo sapiens"
+    assert _clean("Effects at p &lt; 0.05 and n > 30") == "Effects at p < 0.05 and n > 30"

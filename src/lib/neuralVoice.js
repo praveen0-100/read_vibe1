@@ -5,7 +5,7 @@
 import { styleKey } from './narrationStyle';
 
 const MAX_CLIPS = 64;
-const CLIP_TIMEOUT_MS = 14000; // a sentence that takes longer than this is retried, not waited on forever
+const CLIP_TIMEOUT_MS = 28000; // room for a human voice to fail and the free one to step in; a sentence that takes longer than this is retried, not waited on forever
 
 // 0.1 s of silence — played inside the user's tap so mobile browsers allow later, programmatic playback
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';

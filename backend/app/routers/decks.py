@@ -13,7 +13,7 @@ from ..deps import DB, CurrentUser, get_owned, get_owned_document
 from ..models import Deck, Document
 from ..schemas import AskSlideIn, DeckCreate, DeckStyle, DeckTheme, DeckUpdate
 from ..serializers import iso
-from ..services import art, deck as deck_svc, extraction, idempotency, jobs, pptx_export, presenter
+from ..services import art, blocks, deck as deck_svc, extraction, idempotency, jobs, pptx_export, presenter
 
 router = APIRouter(prefix="/decks", tags=["decks"])
 
@@ -98,7 +98,7 @@ def _create_deck(body: DeckCreate, user, db) -> dict:
     def load():
         with SessionLocal() as s:
             d = s.get(Document, doc_id)
-            return d.title, [(c.position, c.title, c.content) for c in d.chapters if wanted is None or c.position in wanted]
+            return d.title, [(c.position, c.title, c.prose) for c in d.chapters if wanted is None or c.position in wanted]
 
     opts = deck_svc.DeckOptions(slides=body.slides, style=body.style, theme=body.theme, images=body.images,
                                 visuals=body.visuals, notes=body.notes, focus=body.focus)
@@ -130,7 +130,7 @@ async def create_from_upload(
             doc = extraction.extract(name, data)
         except extraction.ExtractionError as exc:
             raise ValueError(str(exc)) from exc
-        return title, [(i, c.title, c.content) for i, c in enumerate(doc.chapters)]
+        return title, [(i, c.title, blocks.prose(c.content)) for i, c in enumerate(doc.chapters)]
 
     opts = deck_svc.DeckOptions(slides=slides, style=style, theme=theme, images=_flag(images), visuals=_flag(visuals), notes=_flag(notes), focus=focus)
     return _launch(db, user, deck, title, load, opts, f"upload:{ext}")

@@ -19,6 +19,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import httpx
@@ -196,14 +197,75 @@ def _to_openai(system: str, messages: list[dict]) -> list[dict]:
     return out
 
 
-def _call_anthropic(m: Model, system: str, messages: list[dict], tools: list[dict] | None, max_tokens: int) -> Turn:
+OnDelta = Callable[[str], None] | None  # receives the reply piece by piece while it is written
+
+
+def _open_stream(m: Model, body: dict, headers: dict):
+    return httpx.stream("POST", m.url, json={**body, "stream": True}, headers=headers, timeout=m.timeout)
+
+
+def _checked(res: httpx.Response) -> httpx.Response:
+    if res.status_code >= 400:
+        res.read()  # keep the error text readable after the stream closes
+    return res.raise_for_status()
+
+
+def _stream_anthropic(m: Model, body: dict, headers: dict, on_delta) -> list[dict]:
+    """Read a streamed Messages reply; returns the finished content blocks."""
+    blocks: dict[int, dict] = {}
+    partial: dict[int, str] = {}
+    with _open_stream(m, body, headers) as res:
+        for ev in llm.sse_events(_checked(res)):
+            kind = ev.get("type")
+            if kind == "content_block_start":
+                blocks[ev["index"]] = dict(ev["content_block"])
+            elif kind == "content_block_delta":
+                delta = ev["delta"]
+                if delta.get("type") == "text_delta":
+                    blocks[ev["index"]]["text"] = blocks[ev["index"]].get("text", "") + delta["text"]
+                    on_delta(delta["text"])
+                elif delta.get("type") == "input_json_delta":
+                    partial[ev["index"]] = partial.get(ev["index"], "") + delta["partial_json"]
+    for i, raw in partial.items():
+        if raw:
+            blocks[i]["input"] = json.loads(raw)
+    return [blocks[i] for i in sorted(blocks)]
+
+
+def _stream_openai(m: Model, body: dict, headers: dict, on_delta) -> dict:
+    """Read a streamed chat completion; returns the message as the non-streaming API would have."""
+    visible, content = llm.VisibleText(), ""
+    calls: dict[int, dict] = {}
+    with _open_stream(m, body, headers) as res:
+        for ev in llm.sse_events(_checked(res)):
+            delta = ((ev.get("choices") or [{}])[0].get("delta")) or {}
+            if text := visible.feed(delta.get("content") or ""):
+                content += text
+                on_delta(text)
+            for c in delta.get("tool_calls") or []:
+                call = calls.setdefault(c.get("index", 0), {"id": None, "function": {"name": "", "arguments": ""}})
+                call["id"] = c.get("id") or call["id"]
+                fn = c.get("function") or {}
+                call["function"]["name"] += fn.get("name") or ""
+                call["function"]["arguments"] += fn.get("arguments") or ""
+    if tail := visible.end():
+        content += tail
+        on_delta(tail)
+    return {"content": content, "tool_calls": [calls[i] for i in sorted(calls)]}
+
+
+def _call_anthropic(m: Model, system: str, messages: list[dict], tools: list[dict] | None, max_tokens: int, on_delta: OnDelta = None) -> Turn:
     body: dict = {"model": m.model, "max_tokens": max_tokens, "system": system, "messages": messages}
     if tools:
         body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["input_schema"]} for t in tools]
-    res = httpx.post(ANTHROPIC_URL, json=body, timeout=m.timeout,
-                     headers={"x-api-key": m.key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"})
-    res.raise_for_status()
-    blocks = [b for b in res.json().get("content", []) if b.get("type") in ("text", "tool_use")]
+    headers = {"x-api-key": m.key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    if on_delta:
+        content = _stream_anthropic(m, body, headers, on_delta)
+    else:
+        res = httpx.post(ANTHROPIC_URL, json=body, timeout=m.timeout, headers=headers)
+        res.raise_for_status()
+        content = res.json().get("content", [])
+    blocks = [b for b in content if b.get("type") in ("text", "tool_use")]
     text = "".join(b["text"] for b in blocks if b["type"] == "text").strip()
     calls = [ToolCall(b["id"], b["name"], b.get("input") or {}) for b in blocks if b["type"] == "tool_use"]
     if not text and not calls:
@@ -211,7 +273,7 @@ def _call_anthropic(m: Model, system: str, messages: list[dict], tools: list[dic
     return Turn(text, calls, m, [{"type": "text", "text": b["text"]} if b["type"] == "text" else b for b in blocks])
 
 
-def _call_openai(m: Model, system: str, messages: list[dict], tools: list[dict] | None, max_tokens: int) -> Turn:
+def _call_openai(m: Model, system: str, messages: list[dict], tools: list[dict] | None, max_tokens: int, on_delta: OnDelta = None) -> Turn:
     headers = {"Content-Type": "application/json"}
     if m.key:
         headers["Authorization"] = f"Bearer {m.key}"
@@ -224,9 +286,12 @@ def _call_openai(m: Model, system: str, messages: list[dict], tools: list[dict] 
     }
     if use_tools:
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}} for t in tools or []]
-    res = httpx.post(m.url, json=body, headers=headers, timeout=m.timeout)
-    res.raise_for_status()
-    msg = ((res.json().get("choices") or [{}])[0].get("message")) or {}
+    if on_delta:
+        msg = _stream_openai(m, body, headers, on_delta)
+    else:
+        res = httpx.post(m.url, json=body, headers=headers, timeout=m.timeout)
+        res.raise_for_status()
+        msg = ((res.json().get("choices") or [{}])[0].get("message")) or {}
     text = llm._THINK.sub("", msg.get("content") or "").strip()
     calls: list[ToolCall] = []
     for c in msg.get("tool_calls") or []:
@@ -252,8 +317,12 @@ def _permanent(exc: Exception) -> bool:
     return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in PERMANENT_STATUSES
 
 
-def converse(system: str, messages: list[dict], tools: list[dict] | None = None, max_tokens: int = 2500) -> Turn:
-    """One assistant turn from the first model that works. Raises AgentUnavailable when none does."""
+def converse(system: str, messages: list[dict], tools: list[dict] | None = None, max_tokens: int = 2500,
+             on_delta: OnDelta = None, on_reset: Callable[[], None] | None = None) -> Turn:
+    """One assistant turn from the first model that works. Raises AgentUnavailable when none does.
+
+    With `on_delta` the reply is streamed to it. `on_reset` is called when a model breaks off after some text was already
+    sent, before the answer starts again."""
     pool = chain()
     if not pool:
         raise AgentUnavailable("No AI model is configured")
@@ -264,12 +333,24 @@ def converse(system: str, messages: list[dict], tools: list[dict] | None = None,
     for m in live or pool:
         call = _call_anthropic if m.wire == "anthropic" else _call_openai
         fatal = False
+        streaming = {}
         for attempt in range(MAX_ATTEMPTS):
+            sent = False
+
+            def forward(piece: str) -> None:
+                nonlocal sent
+                sent = True
+                on_delta(piece)
+
+            if on_delta:
+                streaming = {"on_delta": forward}
             try:
-                turn = call(m, system, messages if m.tools else _flatten(messages), tools if m.tools else None, max_tokens)
+                turn = call(m, system, messages if m.tools else _flatten(messages), tools if m.tools else None, max_tokens, **streaming)
                 turn.switched_from = abandoned
                 return turn
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+                if sent and on_reset:
+                    on_reset()
                 last = f"{m.label}: {type(exc).__name__} {exc}"[:200]
                 _last_error[m.label] = last
                 log.warning("agent model %s failed (try %d/%d): %s", m.label, attempt + 1, MAX_ATTEMPTS, last)

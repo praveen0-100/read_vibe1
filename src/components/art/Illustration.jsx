@@ -10,8 +10,8 @@ function Backdrop() {
   return (
     <g aria-hidden="true">
       <path d="M30 96c0-38 30-68 74-68s88 22 96 58-18 70-70 78S30 140 30 96z" fill="var(--accent-soft, #e8e4ff)" />
-      <circle cx="30" cy="40" r="4" fill="var(--ill-warm, #ffb86b)" /><circle cx="214" cy="30" r="3" fill="var(--accent, #6c6be8)" />
-      <circle cx="226" cy="120" r="3.5" fill="var(--ill-warm, #ffb86b)" />
+      <circle className="ill-dot" cx="30" cy="40" r="4" fill="var(--ill-warm, #ffb86b)" /><circle className="ill-dot" cx="214" cy="30" r="3" fill="var(--accent, #6c6be8)" />
+      <circle className="ill-dot" cx="226" cy="120" r="3.5" fill="var(--ill-warm, #ffb86b)" />
     </g>
   );
 }
@@ -19,9 +19,9 @@ function Backdrop() {
 function Plant({ x = 0, y = 0, s = 1, flip = false }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${flip ? -s : s} ${s})`} aria-hidden="true">
-      <path d="M0 0c-14-6-18-24-10-40 12 6 18 22 10 40z" fill="var(--ill-leaf, #3f9d7a)" />
-      <path d="M0 0c10-10 24-12 34-4-6 12-22 14-34 4z" fill="var(--ill-leaf2, #5cbf97)" />
-      <path d="M0 0c-2-14 2-30 8-40 8 12 6 30-8 40z" fill="var(--ill-leaf, #3f9d7a)" opacity=".85" />
+      <path className="ill-leaf" d="M0 0c-14-6-18-24-10-40 12 6 18 22 10 40z" fill="var(--ill-leaf, #3f9d7a)" />
+      <path className="ill-leaf" d="M0 0c10-10 24-12 34-4-6 12-22 14-34 4z" fill="var(--ill-leaf2, #5cbf97)" />
+      <path className="ill-leaf" d="M0 0c-2-14 2-30 8-40 8 12 6 30-8 40z" fill="var(--ill-leaf, #3f9d7a)" opacity=".85" />
     </g>
   );
 }
@@ -39,14 +39,14 @@ function Device({ x, y, w, h, children, r = 10 }) {
 
 function Lines({ x, y, w, n = 3, gap = 8 }) {
   return Array.from({ length: n }, (_, i) => (
-    <rect key={i} x={x} y={y + i * gap} width={i === n - 1 ? w * 0.6 : w} height="3.4" rx="1.7" fill="var(--ill-ink, #2a2a5e)" opacity={i === 0 ? 0.75 : 0.35} />
+    <rect key={i} className="ill-line" style={{ animationDelay: `${i * 0.18}s` }} x={x} y={Number(y) + i * gap} width={i === n - 1 ? w * 0.6 : w} height="3.4" rx="1.7" fill="var(--ill-ink, #2a2a5e)" opacity={i === 0 ? 0.75 : 0.35} />
   ));
 }
 
-function Card({ x, y, w = 56, h = 34, accent = false, children }) {
+function Card({ x, y, w = 56, h = 34, accent = false, delay = 0, children }) {
   return (
     <g transform={`translate(${x} ${y})`}>
-      <g className="ill-float">
+      <g className="ill-float" style={{ animationDelay: `${delay}s` }}>
         <rect width={w} height={h} rx="8" fill={accent ? 'var(--accent, #6c6be8)' : 'var(--panel, #fff)'} stroke="var(--line, #e3e3f0)" />
         {children}
       </g>
@@ -63,9 +63,11 @@ function Sitter({ x = 0, y = 0, s = 1, hair = '#2a2a5e', top = 'var(--accent, #6
       <path d="M10 34c0-8 5-12 12-12s12 6 12 14v8H10z" fill={top} />
       <path d="M12 44h22l-2 8 18 4v6H12z" fill={pants} transform="translate(-8 -2)" />
       <path d="M32 60l12 8 0 10" stroke={pants} strokeWidth="7" strokeLinecap="round" fill="none" />
-      <circle cx="20" cy="12" r="10" fill={SKIN} />
-      <path d="M9 12c-1-9 6-14 13-12 6 1 9 6 8 12-4-3-9-4-14-3-3 1-6 2-7 3z" fill={hair} />
-      <circle cx="20" cy="2" r="5.5" fill={hair} />
+      <g className="ill-head">
+        <circle cx="20" cy="12" r="10" fill={SKIN} />
+        <path d="M9 12c-1-9 6-14 13-12 6 1 9 6 8 12-4-3-9-4-14-3-3 1-6 2-7 3z" fill={hair} />
+        <circle cx="20" cy="2" r="5.5" fill={hair} />
+      </g>
       {holding}
     </g>
   );
@@ -93,11 +95,11 @@ const SCENES = {
       <Plant x="22" y="160" s="1.1" /><Plant x="214" y="162" s="1" flip />
       <Device x="104" y="26" w="82" h="124" r="12">
         <rect x="14" y="16" width="54" height="30" rx="6" fill="var(--accent-soft, #e8e4ff)" />
-        <Lines x="14" y="56" w="54" n={4} /><rect x="14" y="92" width="36" height="12" rx="6" fill="var(--accent, #6c6be8)" />
+        <Lines x="14" y="56" w="54" n={4} /><rect className="ill-pulse" x="14" y="92" width="36" height="12" rx="6" fill="var(--accent, #6c6be8)" />
       </Device>
       <Card x="66" y="62" w="52" h="32" accent><Lines x="9" y="9" w="30" n={2} gap={7} /></Card>
-      <Card x="170" y="40" w="48" h="30"><circle cx="14" cy="15" r="6" fill="var(--ill-warm, #ffb86b)" /><Lines x="26" y="10" w="16" n={2} gap={7} /></Card>
-      <Sitter x="10" y="54" s={1.3} hair="#2a2a5e" holding={<g><path d="M24 50l16-6 12 6-16 8z" fill="var(--panel, #fff)" stroke={NAVY} strokeWidth="1.6" /><path d="M40 44v14" stroke={NAVY} strokeWidth="1.4" /></g>} />
+      <Card x="170" y="40" w="48" h="30" delay={-2.2}><circle className="ill-pulse" cx="14" cy="15" r="6" fill="var(--ill-warm, #ffb86b)" /><Lines x="26" y="10" w="16" n={2} gap={7} /></Card>
+      <Sitter x="10" y="54" s={1.3} hair="#2a2a5e" holding={<g><path d="M24 50l16-6 12 6-16 8z" fill="var(--panel, #fff)" stroke={NAVY} strokeWidth="1.6" /><path className="ill-page" d="M40 44l12 6-12 6z" fill="var(--panel, #fff)" stroke={NAVY} strokeWidth="1.2" strokeLinejoin="round" /><path d="M40 44v14" stroke={NAVY} strokeWidth="1.4" /></g>} />
     </>
   ),
   loading: () => (
