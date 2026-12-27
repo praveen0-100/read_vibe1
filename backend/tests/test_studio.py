@@ -15,7 +15,8 @@ def fake_ocr():
 
 
 # ─── OCR ──────────────────────────────────────────────────────────────────────
-def test_scanned_pdf_without_engine_explains_what_is_missing(client, auth):
+def test_scanned_pdf_without_engine_explains_what_is_missing(client, auth, monkeypatch):
+    monkeypatch.setattr(ocr, "_tesseract_ready", lambda: False)  # also on a machine that has it
     ocr.set_engine(None)
     scanned = _pdf(["", ""])  # pages with no text layer
     r = client.post("/api/documents/upload", headers=auth, files={"file": ("scan.pdf", scanned, "application/pdf")})
