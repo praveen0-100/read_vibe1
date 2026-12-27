@@ -4,7 +4,7 @@ Every document is cut into passages of about 120 words (`index_document`), each 
 A query is scored two ways and blended:
 
   * wording: BM25, as a share of the best score a passage could reach for this query (0..1);
-  * meaning: cosine similarity of sentence vectors (services/embeddings.py). PostgreSQL computes it with pgvector, SQLite with numpy.
+  * meaning: cosine similarity of sentence vectors (services/embeddings.py), computed with numpy.
     Both scan the reader's own passages exactly; an approximate index would lose results once filtered to one owner.
 
 MEANING_WEIGHT was chosen on development questions only; `backend/benchmarks` measures the result on held-out ones.
@@ -20,7 +20,7 @@ import threading
 from dataclasses import dataclass
 
 import numpy as np
-from sqlalchemy import Float, LargeBinary, case, delete, func, or_, select, type_coerce, update
+from sqlalchemy import LargeBinary, case, delete, func, or_, select, type_coerce, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -193,10 +193,6 @@ def _meaning(db: Session, where: list, query: str) -> dict[str, float]:
     if not vector.any():
         return {}
     where = [*where, Passage.embedding.is_not(None)]
-    if db.get_bind().dialect.name == "postgresql":
-        distance = Passage.embedding.op("<=>", return_type=Float())(vector)
-        rows = db.execute(select(Passage.id, 1 - distance).where(*where).order_by(distance).limit(CANDIDATES))
-        return {pid: float(sim) for pid, sim in rows}
     rows = db.execute(select(Passage.id, type_coerce(Passage.embedding, LargeBinary)).where(*where)).all()
     if not rows:
         return {}

@@ -145,7 +145,7 @@ Loaded last so it can settle conflicts between the older sheets. Verified with `
 
 ### Library search, study coach, two-language reading, offline changes and figures (Dec 2026)
 
-- **Ask library** (`/ask`) — one question to every book. `services/library_search.py` blends BM25 with embeddings (a small static model shipped in `app/assets/embedding`, no key or GPU); vectors use pgvector on PostgreSQL and a BLOB on SQLite. Answers cite the exact paragraph; without an AI model the best sentences are quoted word for word.
+- **Ask library** (`/ask`) — one question to every book. `services/library_search.py` blends BM25 with embeddings (a small static model shipped in `app/assets/embedding`, no key or GPU); vectors are stored as bytes and compared in numpy, so any PostgreSQL works without extensions. Answers cite the exact paragraph; without an AI model the best sentences are quoted word for word.
 - **Measured results** — `backend/benchmarks/results/retrieval.md`, made by `python -m benchmarks.retrieval` (add `--answers 100` for answers and citations). It uses public question sets (SQuAD 2.0, NFCorpus), with separate questions for tuning.
 - **Live answers** — the AI companion and Ask library show the reply while it is written (server-sent events, `services/sse.py`).
 - **Study coach** (Study → Coach) — weak topics from quiz mistakes and flashcard reviews, each linked to its paragraph, and a daily plan up to an exam date.
