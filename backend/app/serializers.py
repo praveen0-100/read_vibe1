@@ -36,6 +36,7 @@ def user_out(user: User) -> dict:
         "avatar_url": user.avatar_url,
         "google_linked": bool(user.google_sub),
         "has_password": user.password_hash != "!",
+        "email_verified": bool(user.email_verified),
         "two_factor": bool(user.totp_enabled),
         "created_at": iso(user.created_at),
     }

@@ -7,7 +7,7 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     # Free keeps sign-in available without requiring a billing account. Its filesystem
-    # is ephemeral, so uploaded files and the SQLite database are reset after a restart.
+    # is ephemeral: uploads survive a restart only with the READVIBE_S3_* values below.
     plan: free
     region: oregon
     healthCheckPath: /api/health
@@ -22,6 +22,25 @@ services:
       # postgresql://user:pass@host:5432/db). It is left out of this file so a re-sync never overwrites it.
       - key: READVIBE_STORAGE_DIR
         value: /data/storage
+      # FILES: an S3-compatible bucket keeps uploads safe. All four secrets are needed; set them in the dashboard only.
+      # Supabase: Storage > create a private bucket, then Storage > S3 > new access key (endpoint and region are shown there).
+      # Cloudflare R2 works too, with region "auto".
+      - key: READVIBE_S3_ENDPOINT_URL
+        sync: false
+      - key: READVIBE_S3_BUCKET
+        sync: false
+      - key: READVIBE_S3_ACCESS_KEY_ID
+        sync: false
+      - key: READVIBE_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: READVIBE_S3_REGION
+        sync: false
+      # EMAIL: password reset and address confirmation. Render's free plan blocks SMTP, so use a Brevo API key
+      # (https://app.brevo.com, free) and a sender address you have verified there.
+      - key: READVIBE_BREVO_API_KEY
+        sync: false
+      - key: READVIBE_EMAIL_FROM
+        sync: false
       - key: READVIBE_MAX_UPLOAD_MB
         value: "5120"
       # Your Vercel production URL; *.vercel.app previews are also allowed by the API.
@@ -31,6 +50,8 @@ services:
         sync: false          # set in the dashboard to enable Google sign-in
       - key: READVIBE_GROQ_API_KEY
         sync: false          # Groq: the primary model for every AI feature (https://console.groq.com/keys); set it in the Render dashboard only
+      - key: READVIBE_GEMINI_API_KEY
+        sync: false          # Gemini: a second free model, and human voices (https://aistudio.google.com/apikey)
       - key: READVIBE_SARVAM_API_KEY
         sync: false          # optional: human narrators for Indian languages (https://dashboard.sarvam.ai)
       - key: READVIBE_LLM_BASE_URL

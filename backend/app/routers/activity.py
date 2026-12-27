@@ -135,6 +135,9 @@ def cancel_job(job_id: str, user: CurrentUser, db: DB):
             row = db.get(model, job.ref_id)
             if row and row.owner_id == user.id and row.status in ("queued", "processing"):
                 row.status = "cancelled"
+        doc = db.get(Document, job.ref_id) if job.kind == "document" else None
+        if doc and doc.owner_id == user.id and doc.status == "processing":
+            doc.status, doc.error, doc.author = "failed", "Import cancelled", "—"
     db.commit()
     return job_out(job)
 
@@ -147,10 +150,12 @@ def retry_job(job_id: str, user: CurrentUser, db: DB):
         raise HTTPException(status_code=409, detail=f"Only failed or cancelled jobs can be retried (this one is {job.status})")
     ref = job.ref_id
     if ref:
-        for model in (Audiobook, Deck):
+        for model in (Audiobook, Deck, Document):
             row = db.get(model, ref)
             if row and row.owner_id == user.id and row.status in ("failed", "cancelled"):
                 row.status = "processing"
+                if model is Document:
+                    row.error, row.author = None, "Processing…"
     db.commit()
     if not jobs.retry(job_id):
         raise HTTPException(status_code=422, detail="This kind of job can’t be retried — start it again from its page")

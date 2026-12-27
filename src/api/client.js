@@ -83,7 +83,7 @@ export const tokenStore = {
 swr.boot(tokenStore.get());
 
 // Calls that run while signed out (or that are themselves part of signing in/out): a 401 here is an answer, not an expired session.
-const ANONYMOUS = new Set(['/auth/login', '/auth/google', '/auth/refresh', '/auth/2fa/verify', '/auth/register', '/auth/demo', '/auth/logout']);
+const ANONYMOUS = new Set(['/auth/login', '/auth/google', '/auth/refresh', '/auth/2fa/verify', '/auth/register', '/auth/demo', '/auth/logout', '/auth/password/forgot', '/auth/password/reset', '/auth/email/verify']);
 
 /**
  * Trade the refresh token for a new access token. One at a time (several requests fail together), and across tabs through a
@@ -386,6 +386,11 @@ export const api = {
     register: (name, email, password) => post('/auth/register', { name, email, password }),
     demo: () => post('/auth/demo'),
     config: () => get('/auth/config'),
+    forgotPassword: (email) => post('/auth/password/forgot', { email }),
+    // links work once, so these are never sent twice: a repeat after a lost answer would wrongly say "already used"
+    resetPassword: (token, new_password) => request('/auth/password/reset', { method: 'POST', body: { token, new_password }, retry: false }),
+    verifyEmail: (token) => request('/auth/email/verify', { method: 'POST', body: { token }, retry: false }),
+    resendVerification: () => post('/auth/email/resend'),
     google: (credential) => post('/auth/google', { credential }),
     me: () => get('/auth/me'),
     update: (data) => patch('/auth/me', data),

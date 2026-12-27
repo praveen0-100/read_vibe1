@@ -1,4 +1,5 @@
 """Application settings, loaded from environment variables (prefix READVIBE_) or backend/.env."""
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -6,6 +7,7 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+ON_RENDER = bool(os.environ.get("RENDER"))  # Render sets this on every service
 
 
 class Settings(BaseSettings):
@@ -23,6 +25,13 @@ class Settings(BaseSettings):
     db_user: str = "readvibe.kbuqlibtndllrwewjnht"
     db_name: str = "postgres"
     storage_dir: Path = BASE_DIR / "data" / "storage"
+    # Uploaded files are kept in an S3-compatible bucket (Supabase Storage, Cloudflare R2, ...) when all four are set; storage_dir is then
+    # only a working copy. Without them files live in storage_dir alone, which hosts such as Render's free plan wipe on every restart.
+    s3_endpoint_url: str | None = None
+    s3_bucket: str | None = None
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
+    s3_region: str = "auto"  # R2: auto. Supabase: the project's region, e.g. us-west-1
 
     jwt_secret: str = "change-me-in-production-use-a-long-random-string"
     jwt_algorithm: str = "HS256"
@@ -38,7 +47,21 @@ class Settings(BaseSettings):
     login_ip_failures: int = 60  # failed sign-ins from one address per window before it is paused (kept high: proxies share addresses)
     login_ip_window_seconds: int = 600
     register_ip_per_hour: int = 20
+    # A header holding the caller's address that the host's own edge sets and a caller cannot fake. Render sits behind Cloudflare, which
+    # always overwrites CF-Connecting-IP. Leave unset anywhere else unless your proxy guarantees the same.
+    client_ip_header: str | None = "cf-connecting-ip" if ON_RENDER else None
     trusted_proxy_hops: int = 0  # 0 = first X-Forwarded-For entry (legacy); N = the Nth entry from the right, set to your proxy depth
+
+    # Account emails (password reset, address confirmation). Brevo sends over HTTPS, which also works on Render's free plan, where the
+    # SMTP ports are blocked; SMTP is for other hosts. email_from must be a sender the service has verified.
+    app_url: str = "https://readvibe-app.vercel.app" if ON_RENDER else "http://localhost:5173"  # where the links in emails lead
+    email_from: str | None = None
+    brevo_api_key: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587  # 465 = TLS from the start, anything else = STARTTLS
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    email_to_log: bool = False  # local development only: write emails, links included, to the server log instead of sending them
 
     cors_origins: list[str] = [
         "http://localhost:5173",
@@ -48,6 +71,8 @@ class Settings(BaseSettings):
     ]
 
     max_upload_mb: int = 5 * 1024  # 5 GB; uploads stream to disk in chunks
+    ocr_max_pages: int = 400  # scanned PDFs: pages recognised per file (the Docker image lowers it: free servers are slow)
+    ocr_languages: str = "eng+tam"  # Tesseract codes; ones that are not installed are left out
     metrics_token: str | None = None  # set to expose GET /api/metrics (Bearer token); unset = endpoint disabled
     login_max_failures: int = 5
     login_lockout_minutes: int = 15

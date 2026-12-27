@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 
 from ..database import SessionLocal
@@ -240,7 +241,7 @@ async def upload_recording(
     mime = (file.content_type or "audio/webm").split(";")[0]
     ext = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}.get(mime, "webm")
     rec_id = uuid.uuid4().hex
-    path = storage.save(user.id, f"recordings/{p.id}", f"{rec_id}.{ext}", data)
+    path = await run_in_threadpool(storage.save, user.id, f"recordings/{p.id}", f"{rec_id}.{ext}", data)
     previous = assignment.get("recording_id")
     rec = Recording(id=rec_id, owner_id=user.id, project_id=p.id, assignment_id=assignment_id, file_path=path, mime_type=mime, duration_seconds=duration_seconds)
     db.add(rec)
@@ -258,9 +259,10 @@ async def upload_recording(
 def stream_recording(project_id: str, recording_id: str, user: CurrentUser, db: DB):
     get_owned(db, CollabProject, user, project_id, "Project")
     rec = get_owned(db, Recording, user, recording_id, "Recording")
-    path = storage.resolve(rec.file_path)
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="Recording file missing")
+    try:
+        path = storage.fetch(rec.file_path)
+    except storage.Missing:
+        raise HTTPException(status_code=404, detail="Recording file missing") from None
     return FileResponse(path, media_type=rec.mime_type)
 
 

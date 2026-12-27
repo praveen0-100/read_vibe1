@@ -78,6 +78,7 @@ const DecksPage = lazy(loaders.decks);
 const DeckEditorPage = lazy(() => import('./pages/DeckEditorPage'));
 const DeckPresentPage = lazy(() => import('./pages/DeckPresentPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const AccountLinkPage = lazy(() => import('./pages/AccountLinkPage'));
 const SharedPage = lazy(() => import('./pages/SharedPage'));
 
 /** Mounts its children the first time `open` becomes true and keeps them mounted afterwards (so closing can animate). */
@@ -205,6 +206,8 @@ function Root() {
     <>
       <Routes>
         <Route path="/login" element={authStatus === 'authed' ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route path="/reset-password" element={<Suspense fallback={<PageLoader />}><AccountLinkPage kind="reset" /></Suspense>} />
+        <Route path="/verify-email" element={<Suspense fallback={<PageLoader />}><AccountLinkPage kind="verify" /></Suspense>} />
         <Route path="/present/:deckId" element={<Suspense fallback={<PageLoader />}><DeckPresentPage /></Suspense>} />
         <Route path="/s/:token" element={<Suspense fallback={<PageLoader />}><SharedPage /></Suspense>} />
         <Route path="/privacy" element={<LegalPage kind="privacy" />} />

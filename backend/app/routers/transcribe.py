@@ -1,5 +1,6 @@
 """Speech-to-text: turn a recording into a transcript (and optionally a library document), or dictate a short clip."""
 import logging
+import uuid
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
@@ -49,33 +50,44 @@ async def start_transcription(
     _check_type(filename)
     limit = get_settings().transcribe_max_mb * 1024 * 1024
     try:
-        rel, _size = await storage.save_stream(user.id, "transcribe", filename, file, limit)
+        rel, _size = await storage.save_stream(user.id, f"transcribe/{uuid.uuid4().hex}", filename, file, limit)
     except storage.TooLarge as exc:
         raise HTTPException(status_code=413, detail=f"Recordings must be {get_settings().transcribe_max_mb} MB or smaller") from exc
     name = title.strip()[:200] or filename.rsplit(".", 1)[0].replace("_", " ").replace("-", " ").strip() or "Recording"
-    job = jobs.create_job(db, user.id, "transcribe", f"Transcribing {filename}")
-    owner_id, keep, want_words = user.id, _flag(save), _flag(timestamps)
+    config = {"upload": rel, "filename": filename, "owner_id": user.id, "title": name, "style": style, "translate_to": translate_to,
+              "context": context, "timestamps": _flag(timestamps), "save": _flag(save)}
+    job = jobs.create_job(db, user.id, "transcribe", f"Transcribing {filename}", config=config)
+    jobs.submit(job.id, _transcribe_runner(config))
+    return {"job_id": job.id}
+
+
+def _transcribe_runner(config: dict):
+    """Build the job function from its saved settings, so it can be retried or resumed after a restart."""
 
     def work(ctx: jobs.JobContext) -> dict:
-        path = storage.resolve(rel)
+        rel = config["upload"]
         try:
             ctx.update("Sending the recording to the speech model", 10)
-            result = transcribe.transcribe(path, filename, style=style, translate_to=translate_to or None, context=context or None, timestamps=want_words)
+            result = transcribe.transcribe(storage.fetch(rel), config["filename"], style=config["style"], translate_to=config["translate_to"] or None,
+                                           context=config["context"] or None, timestamps=config["timestamps"])
             ctx.update("Transcribed", 85)
-            out = {"text": result["text"], "turns": result["turns"], "words": result["words"], "style": result["style"], "title": name}
-            if keep:
+            out = {"text": result["text"], "turns": result["turns"], "words": result["words"], "style": result["style"], "title": config["title"]}
+            if config["save"]:
                 with SessionLocal() as session:
                     try:
-                        doc = ingest.create_from_text(session, owner_id, f"Transcript: {name}", "Transcription", result["text"], "DOCUMENT", ["transcript"])
+                        doc = ingest.create_from_text(session, config["owner_id"], f"Transcript: {config['title']}", "Transcription", result["text"], "DOCUMENT", ["transcript"])
                     except extraction.ExtractionError as exc:
                         raise transcribe.TranscribeError(str(exc), 422) from exc
                     out["document_id"], out["title"] = doc.id, doc.title
-            return out
-        finally:
-            storage.delete(rel)  # the recording is not kept; only the transcript is
+        except storage.Missing as exc:
+            raise RuntimeError("The recording is no longer on the server. Please upload it again.") from exc
+        storage.delete(rel)  # only the transcript is kept. After a failure the recording stays for "Try again", for a week at most (jobs.py)
+        return out
 
-    jobs.submit(job.id, work)
-    return {"job_id": job.id}
+    return work
+
+
+jobs.register("transcribe", _transcribe_runner)
 
 
 @router.post("/dictate")
@@ -85,7 +97,7 @@ async def dictate(user: CurrentUser, file: UploadFile = File(...)):
     filename = file.filename or "clip.webm"
     _check_type(filename)
     try:
-        rel, _size = await storage.save_stream(user.id, "transcribe", filename, file, DICTATION_MAX_MB * 1024 * 1024)
+        rel, _size = await storage.save_stream(user.id, f"transcribe/{uuid.uuid4().hex}", filename, file, DICTATION_MAX_MB * 1024 * 1024)
     except storage.TooLarge as exc:
         raise HTTPException(status_code=413, detail=f"Voice clips must be {DICTATION_MAX_MB} MB or smaller") from exc
     try:

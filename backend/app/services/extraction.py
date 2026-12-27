@@ -72,6 +72,7 @@ class ExtractedDocument:
     author: str | None = None
     chapters: list[ExtractedChapter] = field(default_factory=list)
     truncated: bool = False
+    ocr_note: str = ""  # which scanned pages were not read, if any
     ocr: bool = False  # text was recognised from page images, so it may contain recognition errors
 
     @property
@@ -413,13 +414,19 @@ def _read_pdf(data, sink: AssetSink | None) -> ExtractedDocument:
         chars += len(text)
     tables.close()
     full = "\n\n".join(pages)
-    ocr_used = False
+    ocr_used, ocr_note = False, ""
     if len(blocks.prose(full).split()) < 20:
         from . import ocr  # local import: optional dependency tree
 
         recognized = ocr.recognize(data)
-        if recognized and len("\n\n".join(recognized).split()) >= 20:
-            pages, ocr_used = recognized, True
+        read = [p or "" for p in recognized or []]
+        if len("\n\n".join(read).split()) >= 20:
+            total, unread = len(reader.pages), sum(p is None for p in recognized)
+            pages, ocr_used = read, True
+            if total > len(read):
+                ocr_note = f"Only the first {len(read)} of {total} scanned pages were read. "
+            if unread:
+                ocr_note += f"{unread} page{'s' if unread != 1 else ''} could not be read. "
             full = "\n\n".join(pages)
         else:
             raise ExtractionError(ocr.missing_reason() if not ocr.available() else "OCR could not find readable text in this PDF.")
@@ -429,6 +436,7 @@ def _read_pdf(data, sink: AssetSink | None) -> ExtractedDocument:
         author=(meta.get("/Author") or "").strip() or None,
         truncated=truncated,
         ocr=ocr_used,
+        ocr_note=ocr_note,
     )
     # Prefer the PDF outline (bookmarks) for chapters when present.
     try:

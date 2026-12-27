@@ -18,6 +18,8 @@ for _k in ("GROQ_API_KEY", "READVIBE_GROQ_API_KEY", "READVIBE_GROQ_MODEL", "READ
     os.environ.pop(_k, None)
 os.environ["READVIBE_HUMAN_VOICES"] = "false"  # nor the paid voices
 os.environ["READVIBE_GROQ_API_KEY"] = ""  # an environment value beats backend/.env, so the tests never see (or spend) the real key
+for _k in ("S3_ENDPOINT_URL", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "BREVO_API_KEY", "SMTP_HOST", "EMAIL_FROM"):  # no real bucket, no real emails
+    os.environ[f"READVIBE_{_k}"] = ""
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

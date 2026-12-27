@@ -67,6 +67,18 @@ class UserSession(Base):
     method: Mapped[str] = mapped_column(String(20), default="password")
 
 
+class EmailToken(Base):
+    """A link sent by email. Only a hash of it is stored, it works once, and only for the address it was sent to."""
+
+    __tablename__ = "email_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(20))  # reset | verify
+    email: Mapped[str] = mapped_column(String(255))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Document(TimestampMixin, Base):
     __tablename__ = "documents"
 

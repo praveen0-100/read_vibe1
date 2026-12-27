@@ -21,7 +21,8 @@ const PRIVACY = [
     <ul>
       <li><strong>Read-aloud / audiobooks</strong> — text is sent to a text-to-speech service (Microsoft neural voices, or OpenAI speech if enabled) to produce audio.</li>
       <li><strong>Translation and Audio Overview</strong> — sentences may be sent to the MyMemory or Google Translate services, and, for AI answers, summaries and translation, to free public AI services (Pollinations, LLM7) or to an AI provider the server operator configures.</li>
-      <li><strong>Hosting</strong> — the app is served by Vercel and its API runs on Render.</li>
+      <li><strong>Hosting</strong> — the app is served by Vercel and its API runs on Render. Uploaded files and your account data may be kept with a storage and database provider such as Supabase or Cloudflare.</li>
+      <li><strong>Email</strong> — your email address is passed to an email delivery service (Brevo) to send password-reset and confirmation links.</li>
     </ul>
     Each processor handles data under its own terms and privacy policy.</>],
   ['Cookies and local storage', 'We use your browser’s local storage to keep you signed in and remember preferences (theme, reading settings). We do not use advertising or tracking cookies. Google’s sign-in button may set its own cookies when you use it.'],

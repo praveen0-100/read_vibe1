@@ -6,7 +6,7 @@ import os
 import threading
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -22,7 +22,8 @@ from . import __version__
 from .config import get_settings
 from .database import DB_CONFIG_ERROR, SessionLocal, engine, init_db
 from .routers import activity, agent, ai, audio, auth, catalog, collections, decks, documents, exports, goals, library, lookup, mfa, notes, ops, playback, quizzes, research, research_lab, shares, study, transcribe, tts
-from .services import jobs, library_search, llm, metrics
+from .security import decode_token
+from .services import audit, jobs, library_search, llm, mailer, metrics, ocr, storage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("readvibe")
@@ -52,6 +53,8 @@ async def lifespan(_: FastAPI):
     if settings.environment == "production" and settings.jwt_secret.startswith("change-me"):
         raise RuntimeError("Set READVIBE_JWT_SECRET to a long random value before running in production")
     init_db()
+    if settings.environment == "production" and not storage.remote():
+        log.warning("Uploaded files are on this machine's disk only. If the host wipes it on restart, set READVIBE_S3_* to keep them in a bucket.")
     try:
         recovered = jobs.recover()
         if recovered["requeued"] or recovered["failed"]:
@@ -90,20 +93,45 @@ app.add_middleware(
 
 # ─── Rate limiting (sliding window, per client + bucket) ──────────────────────
 class RateLimiter:
+    MAX_KEYS = 20_000
+
     def __init__(self):
-        self.hits: dict[str, deque] = defaultdict(deque)
+        self.hits: dict[str, deque] = {}
         self.lock = threading.Lock()
+        self.swept = time.monotonic()
+
+    def _sweep(self, now: float, window: float) -> None:
+        """Forget clients that have been quiet for a whole window; if a flood still fills the table, the longest-quiet ones go."""
+        self.swept = now
+        for k in [k for k, q in self.hits.items() if now - q[-1] > window]:
+            del self.hits[k]
+        extra = len(self.hits) - self.MAX_KEYS
+        if extra >= 0:
+            for k in sorted(self.hits, key=lambda k: self.hits[k][-1])[: extra + self.MAX_KEYS // 10]:
+                del self.hits[k]
 
     def allow(self, key: str, limit: int, window: float = 60.0) -> tuple[bool, int]:
         now = time.monotonic()
         with self.lock:
-            q = self.hits[key]
+            if now - self.swept > window or (key not in self.hits and len(self.hits) >= self.MAX_KEYS):
+                self._sweep(now, window)
+            q = self.hits.setdefault(key, deque())
             while q and now - q[0] > window:
                 q.popleft()
             if len(q) >= limit:
                 return False, int(window - (now - q[0])) + 1
             q.append(now)
             return True, 0
+
+
+def rate_key(request: Request) -> str:
+    """Who a request counts against: the account when its token is genuine (the signature is checked), otherwise the address.
+    A made-up token is therefore worth nothing: it counts against the address it came from."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    claims = decode_token(token.strip(), "access") if scheme.lower() == "bearer" and token else None
+    if claims is None and (media := request.query_params.get("token")):
+        claims = decode_token(media, "media")
+    return f"user:{claims[0]}" if claims else f"ip:{audit.client_ip(request) or 'unknown'}"
 
 
 limiter = RateLimiter()
@@ -114,7 +142,7 @@ async def request_context(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
     path = request.url.path
     if path.startswith("/api/") and request.method != "OPTIONS":
-        client = request.headers.get("authorization", "")[-24:] or (request.client.host if request.client else "anon")
+        client = rate_key(request)
         is_ai = path.startswith("/api/ai/") or path.startswith("/api/agent/chat") or path == "/api/library/ask" or path.startswith("/api/transcribe") or "/discover" in path or "/sections/" in path
         bucket, limit = ("ai", settings.ai_rate_limit_per_minute) if is_ai else ("api", settings.rate_limit_per_minute)
         ok, retry = limiter.allow(f"{bucket}:{client}", limit)
@@ -172,6 +200,11 @@ async def validation_error(request: Request, exc: RequestValidationError):
     ]}, status_code=422)
 
 
+@app.exception_handler(storage.StorageError)
+async def storage_error(request: Request, exc: storage.StorageError):
+    return JSONResponse({"detail": str(exc)}, status_code=503)
+
+
 @app.exception_handler(Exception)
 async def unhandled_error(request: Request, exc: Exception):
     log.exception("Unhandled error on %s %s", request.method, request.url.path)
@@ -196,6 +229,11 @@ def health():
         "database_engine": engine.dialect.name,
         "database_config_error": DB_CONFIG_ERROR,
         "ai_provider": llm.configured_name(),
+        # what this deployment has been given; never the values themselves
+        "ai_key": llm.has_own_key(),
+        "file_storage": "cloud" if storage.remote() else "disk",
+        "email": mailer.enabled(),
+        "ocr": ocr.available(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 

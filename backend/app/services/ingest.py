@@ -53,8 +53,9 @@ def _new_upload_doc(db: Session, owner_id: str, filename: str) -> Document:
 
 
 def _queue(db: Session, owner_id: str, doc: Document, filename: str) -> str:
-    job = jobs.create_job(db, owner_id, "document", f"Processing “{doc.title}”", ref_id=doc.id)
-    jobs.submit(job.id, lambda ctx: _process(ctx, doc.id, filename))
+    config = {"document_id": doc.id, "filename": filename}
+    job = jobs.create_job(db, owner_id, "document", f"Processing “{doc.title}”", ref_id=doc.id, config=config)
+    jobs.submit(job.id, _runner(config))
     return job.id
 
 
@@ -111,28 +112,56 @@ def _asset_sink(db: Session, document_id: str) -> assets.AssetSink:
     return assets.AssetSink(store)
 
 
+def _mark_failed(document_id: str, reason: str) -> None:
+    with SessionLocal() as db:
+        doc = db.get(Document, document_id)
+        if doc is not None and doc.status != "ready":
+            db.execute(delete(DocumentAsset).where(DocumentAsset.document_id == doc.id))
+            doc.status, doc.error, doc.author = "failed", reason[:500], "—"
+            db.commit()
+
+
+def _runner(config: dict):
+    """Build the import job from its saved settings, so it can be retried or resumed after a restart."""
+    document_id, filename = config["document_id"], config["filename"]
+
+    def run(ctx: jobs.JobContext) -> dict:
+        try:
+            return _process(ctx, document_id, filename)
+        except jobs.JobCancelled:
+            _mark_failed(document_id, "Import cancelled")
+            raise
+        except storage.Missing as exc:
+            reason = "The uploaded file is no longer on the server. Please upload it again."
+            _mark_failed(document_id, reason)
+            raise RuntimeError(reason) from exc
+        except Exception as exc:
+            # whatever went wrong, the book must not stay on "processing"
+            _mark_failed(document_id, str(exc) or "The import failed")
+            raise
+
+    return run
+
+
+jobs.register("document", _runner)
+
+
 def _process(ctx: jobs.JobContext, document_id: str, filename: str) -> dict:
     ctx.update("Reading file", 10)
     with SessionLocal() as db:
         doc = db.get(Document, document_id)
         if doc is None:
             raise RuntimeError("Document was deleted during processing")
-        path = storage.resolve(doc.file_path)
+        path = storage.fetch(doc.file_path)
         mark_duplicate(db, doc, file_sha256(path))
         db.commit()  # release the write lock before the progress updater (another connection) writes the same job
         ctx.update("Extracting text", 30)
-        try:
-            sink = _asset_sink(db, doc.id)
-            extracted = extraction.extract(filename, path, sink)  # reads from disk; large files are never loaded whole
-        except extraction.ExtractionError as exc:
-            db.execute(delete(DocumentAsset).where(DocumentAsset.document_id == doc.id))
-            doc.status, doc.error, doc.author = "failed", str(exc), "—"
-            db.commit()
-            raise
+        sink = _asset_sink(db, doc.id)
+        extracted = extraction.extract(filename, path, sink)  # reads from disk; large files are never loaded whole
         ctx.update("Splitting into chapters", 60)
-        write_chapters(db, doc, extracted.chapters)
-        ctx.update("Analysing content", 80)
         description, tags = describe(extracted.chapters)
+        ctx.update("Analysing content", 80)  # before the first write: on SQLite a pending write would lock this update out
+        write_chapters(db, doc, extracted.chapters)
         if extracted.title and len(extracted.title) > 3 and not extracted.title.lower().startswith(("microsoft", "untitled")):
             doc.title = extracted.title[:300]
         doc.author = (extracted.author or "Unknown author")[:200]
@@ -145,13 +174,13 @@ def _process(ctx: jobs.JobContext, document_id: str, filename: str) -> dict:
             )
         doc.tags = tags
         if extracted.ocr:
-            doc.description = ("Scanned document: the text was recognised with OCR and may contain errors. " + doc.description)[:900]
+            doc.description = ("Scanned document: the text was recognised with OCR and may contain errors. " + extracted.ocr_note + doc.description)[:900]
         if filename.lower().endswith(".epub") and not doc.cover_path:
             cover = covers.epub_cover(path)
             if cover:
                 try:
                     doc.cover_path = covers.save_cover(doc.owner_id, doc.id, cover)
-                except (ValueError, OSError):
+                except (ValueError, OSError, storage.StorageError):
                     pass
         doc.status = "ready"
         doc.error = None

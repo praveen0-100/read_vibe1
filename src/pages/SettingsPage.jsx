@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Accessibility, AudioLines, BookOpen, Check, Database, Download, HardDrive, HelpCircle, Keyboard, LogOut, Monitor, Moon, Palette,
   Play, Server, ShieldCheck, Sparkles, Sun, Trash2, User, Volume2, Zap,
+  Mail, ScanText,
 } from 'lucide-react';
 import { api } from '../api/client';
 import SecuritySettings from '../components/settings/SecuritySettings';
@@ -354,6 +355,13 @@ function Account() {
   const [deleting, setDeleting] = useState(false);
   const emailChanging = profile.email.trim().toLowerCase() !== (user?.email || '').toLowerCase();
   const health = useQuery(() => api.health(), []);
+  const [mailing, setMailing] = useState(false);
+  const confirmEmail = async () => {
+    setMailing(true);
+    try { await api.auth.resendVerification(); notify(`We sent a link to ${user.email}`); }
+    catch (err) { notify(err.message, 'error'); }
+    finally { setMailing(false); }
+  };
   const saveProfile = async (e) => {
     e.preventDefault();
     try {
@@ -396,6 +404,10 @@ function Account() {
         <form className="stack" onSubmit={saveProfile}>
           <Field label="Name"><input className="input" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} /></Field>
           <Field label="Email"><input className="input" type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} /></Field>
+          {!emailChanging && user?.email_verified === false && health.data?.email && (
+            <p className="email-check"><span>This address isn’t confirmed yet. Confirming it means you can always reset your password.</span>
+              <button type="button" className="secondary-button" disabled={mailing} onClick={confirmEmail}>{mailing ? 'Sending…' : 'Send the link'}</button></p>
+          )}
           {emailChanging && (
             <div className="stack">
               <small className="muted">Changing your email needs your {user?.has_password === false ? 'sign-in' : 'password'} again{user?.two_factor ? ' and a code from your authenticator app' : ''}. Your other devices will be signed out.</small>
@@ -442,6 +454,11 @@ function Account() {
         <div className="status-grid">
           <span><Server size={14} /> API</span><strong className={health.data?.status === 'ok' ? 'ok' : 'bad'}>{health.data ? `${health.data.status} · v${health.data.version}` : health.error ? 'unreachable' : '…'}</strong>
           <span><AudioLines size={14} /> AI engine</span><strong>{health.data?.ai_provider === 'local' ? 'ReadVibe local engine' : health.data?.ai_provider || '…'}</strong>
+          {health.data?.file_storage && <>
+            <span><Database size={14} /> Uploaded files</span><strong>{health.data.file_storage === 'cloud' ? 'kept in cloud storage' : 'on the server’s own disk'}</strong>
+            <span><Mail size={14} /> Email</span><strong>{health.data.email ? 'on' : 'not set up'}</strong>
+            <span><ScanText size={14} /> Scanned PDFs</span><strong>{health.data.ocr ? 'readable' : 'not set up'}</strong>
+          </>}
         </div>
       </Section>
     </>

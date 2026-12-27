@@ -7,6 +7,8 @@ services:
         required: false
     environment:
       READVIBE_CORS_ORIGINS: '["http://localhost:8080"]'
+      READVIBE_APP_URL: http://localhost:8080
+      READVIBE_TRUSTED_PROXY_HOPS: "1" # nginx appends the real address last
     volumes:
       - readvibe-data:/data
     restart: unless-stopped

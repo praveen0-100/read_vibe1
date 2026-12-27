@@ -10,9 +10,9 @@ import zipfile
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -23,7 +23,7 @@ from ..schemas import LoginIn, PasswordChange, PreferencesUpdate, ProfileUpdate,
 from ..security import create_purpose_token, hash_password, needs_rehash, verify_password
 from ..serializers import document_out, highlight_out, iso, note_out, research_out, user_out
 from ..seed import DEMO_EMAIL, DEMO_PASSWORD
-from ..services import audit, blocks, google_auth, passwords, sessions, storage, throttle
+from ..services import account_email, audit, blocks, google_auth, mailer, passwords, sessions, storage, throttle
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 NO_PASSWORD = "!"  # never matches verify_password()
@@ -89,7 +89,7 @@ def _reauth(db, user: User, request: Request, password: str = "", code: str = ""
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(body: RegisterIn, request: Request, db: DB):
+def register(body: RegisterIn, request: Request, db: DB, background: BackgroundTasks):
     s = get_settings()
     ip = audit.client_ip(request)
     wait = throttle.blocked(f"reg:{ip}", s.register_ip_per_hour, 3600)
@@ -109,6 +109,8 @@ def register(body: RegisterIn, request: Request, db: DB):
         db.rollback()
         raise HTTPException(status_code=409, detail="An account with this email already exists") from None
     throttle.hit(f"reg:{ip}", 3600)
+    if mailer.enabled():
+        background.add_task(account_email.send_verification, user.id)
     return _token_response(db, user, request, "password")
 
 
@@ -155,6 +157,85 @@ def login(body: LoginIn, request: Request, db: DB):
     db.commit()
     audit.record(db, "login_success", user.id, ip, agent)
     return _token_response(db, user, request, "password")
+
+
+def _require_email() -> None:
+    if not mailer.enabled():
+        raise HTTPException(status_code=503, detail="This server can’t send emails yet.")
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+@router.post("/password/forgot", status_code=202)
+def forgot_password(body: ForgotIn, request: Request, db: DB, background: BackgroundTasks):
+    """Email a reset link. The answer is the same whether or not the address has an account."""
+    _require_email()
+    ip, email = audit.client_ip(request), body.email.lower()
+    if wait := throttle.blocked(f"forgot-ip:{ip}", 10, 3600):
+        raise _locked_response(wait)
+    throttle.hit(f"forgot-ip:{ip}", 3600)
+    if not throttle.blocked(f"forgot:{email}", 3, 3600):  # nobody can fill someone else's inbox
+        throttle.hit(f"forgot:{email}", 3600)
+        audit.record(db, "password_reset_requested", db.scalar(select(User.id).where(User.email == email)), ip, _agent(request))
+        background.add_task(account_email.send_reset, email)
+    return {"detail": "If that address has an account, a reset link is on its way."}
+
+
+_DEAD_LINK = "This link has expired or was already used. Ask for a new one."
+
+
+class LinkIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class ResetIn(LinkIn):
+    new_password: str = Field(max_length=128)
+
+
+@router.post("/password/reset")
+def reset_password(body: ResetIn, request: Request, db: DB):
+    """Set a new password with an emailed link. Signs every device out; two-step verification stays on."""
+    user = account_email.peek(db, body.token, "reset")
+    if user is None:
+        raise HTTPException(status_code=400, detail=_DEAD_LINK)
+    _reject_weak(body.new_password, user.email, user.name)  # before the link is used up, so another password can be tried
+    if not account_email.spend(db, body.token):
+        db.rollback()
+        raise HTTPException(status_code=400, detail=_DEAD_LINK)
+    user.password_hash = hash_password(body.new_password)
+    user.password_changed_at = datetime.now(timezone.utc)
+    user.failed_logins, user.locked_until, user.lockout_level = 0, None, 0
+    user.email_verified = True  # the link reached them, so the address is theirs
+    db.commit()
+    sessions.revoke_all(db, user.id, "password_reset")
+    audit.record(db, "password_reset", user.id, audit.client_ip(request), _agent(request))
+    return {"email": user.email}
+
+
+@router.post("/email/verify")
+def verify_email(body: LinkIn, request: Request, db: DB):
+    user = account_email.peek(db, body.token, "verify")
+    if user is None or not account_email.spend(db, body.token):
+        db.rollback()
+        raise HTTPException(status_code=400, detail=_DEAD_LINK)
+    user.email_verified = True
+    db.commit()
+    audit.record(db, "email_verified", user.id, audit.client_ip(request), _agent(request))
+    return {"email": user.email}
+
+
+@router.post("/email/resend", status_code=202)
+def resend_verification(user: CurrentUser, background: BackgroundTasks):
+    _require_email()
+    if user.email_verified:
+        raise HTTPException(status_code=409, detail="Your email is already confirmed")
+    if wait := throttle.blocked(f"verify:{user.id}", 3, 3600):
+        raise HTTPException(status_code=429, detail="We’ve sent a few already. Check your spam folder, or try again later.", headers={"Retry-After": str(wait)})
+    throttle.hit(f"verify:{user.id}", 3600)
+    background.add_task(account_email.send_verification, user.id)
+    return {"detail": f"Sent to {user.email}"}
 
 
 class RefreshIn(BaseModel):
@@ -215,7 +296,7 @@ def revoke_other_sessions(request: Request, user: CurrentUser, db: DB):
 @router.get("/config")
 def auth_config():
     """Public: which sign-in methods the login page should offer, and the password rule it should explain."""
-    return {"google_client_id": get_settings().google_client_id, "google_enabled": google_auth.enabled(),
+    return {"google_client_id": get_settings().google_client_id, "google_enabled": google_auth.enabled(), "email_enabled": mailer.enabled(),
             "password_min_length": get_settings().password_min_length}
 
 
@@ -288,7 +369,7 @@ def me(user: CurrentUser):
 
 
 @router.patch("/me")
-def update_me(body: ProfileUpdate, request: Request, user: CurrentUser, db: DB):
+def update_me(body: ProfileUpdate, request: Request, user: CurrentUser, db: DB, background: BackgroundTasks):
     if body.email and body.email.lower() != user.email:
         _reauth(db, user, request, body.current_password or "", body.code or "", user.email if user.password_hash == NO_PASSWORD else "")
         if db.scalar(select(User).where(User.email == body.email.lower())):
@@ -297,6 +378,8 @@ def update_me(body: ProfileUpdate, request: Request, user: CurrentUser, db: DB):
         user.email_verified = False  # the new address has not been proven yet
         sessions.revoke_all(db, user.id, "email_changed", except_id=getattr(request.state, "session_id", None))
         audit.record(db, "email_changed", user.id, audit.client_ip(request), _agent(request))
+        if mailer.enabled():
+            background.add_task(account_email.send_verification, user.id)
     if body.name:
         user.name = body.name.strip()
     db.commit()
@@ -367,7 +450,6 @@ class DeleteAccountIn(BaseModel):
 def delete_account(body: DeleteAccountIn, request: Request, user: CurrentUser, db: DB):
     """Permanently delete the account. Needs the password (or the typed email for Google-only accounts) and a two-step code if on."""
     _reauth(db, user, request, body.password, body.code, body.confirm_email)
-    for d in db.scalars(select(Document).where(Document.owner_id == user.id)):
-        storage.delete(d.file_path)
+    storage.delete_owner(user.id)  # uploads, covers, recordings: everything, from the bucket too
     db.delete(user)
     db.commit()

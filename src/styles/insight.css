@@ -235,3 +235,10 @@ body:has(.coach-tip) .toast-stack { bottom: auto !important; top: calc(20px + en
 /* The mood panel opens upwards from the foot of the sidebar: never taller than the room above its button */
 @media (min-width: 1001px) { .mood-pop.up { max-height: calc(100vh - 150px); } }
 .mood-pop-head .text-button { justify-self: start; margin-top: 4px; }
+
+/* Forgotten password, and the pages that emailed links open */
+.auth-card .auth-forgot { align-self: flex-end; margin-top: -8px; font-size: 12.5px; }
+.auth-card .muted strong { overflow-wrap: anywhere; }
+.auth-page.link-page { grid-template-columns: minmax(0, 1fr); }
+.email-check { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.email-check span { flex: 1 1 220px; }

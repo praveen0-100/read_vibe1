@@ -2,7 +2,11 @@ FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     READVIBE_STORAGE_DIR=/data/storage \
-    READVIBE_DATABASE_URL=sqlite:////data/readvibe.db
+    READVIBE_DATABASE_URL=sqlite:////data/readvibe.db \
+    READVIBE_OCR_MAX_PAGES=40
+
+# Text recognition for scanned PDFs, in English and Tamil
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-tam && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY requirements.txt .

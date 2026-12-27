@@ -75,6 +75,12 @@ Behind a reverse proxy, raise its body limit too — `deploy/nginx.conf` sets `c
 ## Deploy
 
 - **Docker:** `npm run build && docker compose up --build`, then open http://localhost:8080.
+- **What a live server needs** (all set in the host's environment, never in the repository; `backend/.env.example` explains each):
+  - `READVIBE_DATABASE_URL`: a hosted PostgreSQL, so accounts survive restarts.
+  - `READVIBE_S3_*`: an S3-compatible bucket (Supabase Storage, Cloudflare R2), so uploaded files do too.
+  - `READVIBE_BREVO_API_KEY` and `READVIBE_EMAIL_FROM`: password-reset and confirmation emails.
+  - `READVIBE_GROQ_API_KEY` or `READVIBE_GEMINI_API_KEY`: your own AI model instead of the shared free one.
+  - `GET /api/health` shows which of these are in place (`file_storage`, `email`, `ocr`, `ai_key`), and so does Settings > Account.
 - **Vercel (frontend):** unchanged (`vercel.json`). Deploy the API separately (Docker, Render, Railway, Fly…) and set `VITE_API_URL`.
 
 ## Playback, artwork & sources (Nov 2026 upgrade)
@@ -97,11 +103,11 @@ Behind a reverse proxy, raise its body limit too — `deploy/nginx.conf` sets `c
 - **Human-sounding voices** — pace, pitch and loudness vary from passage to passage, and the rest after each sentence depends on what was said. The free voices are Microsoft's native ones (Tamil, Telugu, Malayalam, Kannada first). With a key, **Sarvam Bulbul** (Indian languages, including Punjabi and Odia), **Gemini** or **Orpheus on Groq** (English) reads instead, in the same language and gender, and the free voice takes over if it stops. See Settings → Audio → Human voices.
 - **Languages** — Settings → Audio → Languages: reader, narration, AI answers and overview languages are chosen independently.
 
-Not done: OCR for scanned PDFs (needs an OCR engine such as Tesseract on the server; scanned PDFs still get a clear error), EPUB/DOCX/PPTX original preview, bounding-box highlights, knowledge graph, presenter Q&A, Indic ASR/TTS evaluation (Project Vaani), an external task queue (Redis/RabbitMQ) and the measured quality benchmarks.
+Not done: EPUB/DOCX/PPTX original preview, bounding-box highlights, knowledge graph, presenter Q&A, Indic ASR/TTS evaluation (Project Vaani), an external task queue (Redis/RabbitMQ) and the measured quality benchmarks.
 
 ### Third pass: OCR, graph, presenter Q&A
 
-- **OCR** — scanned PDFs are recognised automatically when the server has Tesseract + `pytesseract` + `pypdfium2` (`services/ocr.py`); otherwise the import fails with a message naming exactly what is missing. OCR'd documents are marked in their description and still get page mapping.
+- **OCR** — scanned PDFs are recognised automatically, in English and Tamil, when the server has Tesseract (`services/ocr.py`; the Docker image includes it and reads up to 40 pages per file, `READVIBE_OCR_MAX_PAGES`); otherwise the import fails with a message naming exactly what is missing. OCR'd documents are marked in their description and still get page mapping.
 - **Original view for DOCX / text / Markdown** — `GET /api/documents/{id}/render` returns headings, paragraphs and tables as data; shown in the reader's Original/Split pane.
 - **Knowledge graph** — `POST /api/research/graph`; Research → Knowledge graph. Nodes and links keep locators to their source paragraphs; shared concepts are ringed.
 - **Presenter Q&A** — `POST /api/decks/{id}/ask`; the presenter view has an Audience Q&A card that answers from the slide and the source with citations, and says so when the source doesn't cover a question.

@@ -94,6 +94,11 @@ def available() -> bool:
     return bool(_providers())
 
 
+def has_own_key() -> bool:
+    """False when AI features run only on the shared, key-less public endpoints (slower, and they limit how much may be asked)."""
+    return any(p not in FREE_PROVIDERS for p in _providers())
+
+
 def groq_enabled() -> bool:
     return any(p.name == "groq" for p in _providers())
 

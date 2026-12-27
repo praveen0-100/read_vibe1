@@ -1,5 +1,6 @@
 """Presentation studio: documents (or uploaded files) → decks, editing, .pptx export and generated slide art."""
 import re
+import uuid
 from datetime import datetime, timezone
 
 from typing import Annotated
@@ -10,10 +11,10 @@ from sqlalchemy import select
 
 from ..database import SessionLocal
 from ..deps import DB, CurrentUser, get_owned, get_owned_document
-from ..models import Deck, Document
+from ..models import Deck, Document, Job
 from ..schemas import AskSlideIn, DeckCreate, DeckStyle, DeckTheme, DeckUpdate
 from ..serializers import iso
-from ..services import art, blocks, deck as deck_svc, extraction, idempotency, jobs, pptx_export, presenter
+from ..services import art, blocks, deck as deck_svc, extraction, idempotency, jobs, pptx_export, presenter, storage
 
 router = APIRouter(prefix="/decks", tags=["decks"])
 
@@ -39,35 +40,66 @@ def deck_out(d: Deck, *, full: bool = True) -> dict:
     return data
 
 
-def _launch(db, user, deck: Deck, title: str, load_sections, opts: deck_svc.DeckOptions, source: str) -> dict:
-    """Queue the background job that fills `deck` from `load_sections()` → (title, [(i, title, text)])."""
-    job = jobs.create_job(db, user.id, "deck", f"Presentation “{title}”", ref_id=deck.id)
+def _launch(db, user, deck: Deck, title: str, opts: deck_svc.DeckOptions, source: str, **origin) -> dict:
+    """Queue the background job that fills `deck`. `origin` says where the text comes from: a library document or an uploaded file."""
+    config = {"deck_id": deck.id, "title": title, "options": vars(opts), "source": source, **origin}
+    job = jobs.create_job(db, user.id, "deck", f"Presentation “{title}”", ref_id=deck.id, config=config)
+    jobs.submit(job.id, _deck_runner(config))
+    return {"deck": deck_out(deck, full=False), "job_id": job.id}
+
+
+def _sections(config: dict) -> tuple[str, list]:
+    """(title, [(i, title, text)]) of what the presentation is made from."""
+    if config.get("document_id"):
+        wanted = config.get("chapters")
+        with SessionLocal() as s:
+            d = s.get(Document, config["document_id"])
+            if d is None:
+                raise RuntimeError("The source document was deleted")
+            return d.title, [(c.position, c.title, c.prose) for c in d.chapters if wanted is None or c.position in wanted]
+    try:
+        doc = extraction.extract(config["filename"], storage.fetch(config["upload"]))
+    except storage.Missing as exc:
+        raise RuntimeError("The uploaded file is no longer on the server. Please upload it again.") from exc
+    return config["title"], [(i, c.title, blocks.prose(c.content)) for i, c in enumerate(doc.chapters)]
+
+
+def _deck_runner(config: dict):
+    """Build the job function from its saved settings, so it can be retried or resumed after a restart."""
 
     def run(ctx: jobs.JobContext) -> dict:
         with SessionLocal() as s:
-            d = s.get(Deck, deck.id)
             try:
+                d = s.get(Deck, config["deck_id"])
+                if d is None:
+                    raise RuntimeError("The presentation was deleted")
+                s.commit()
                 ctx.update("Reading the document", 12)
-                doc_title, sections = load_sections()
+                opts = deck_svc.DeckOptions(**config["options"])
+                doc_title, sections = _sections(config)
                 words = sum(len(t.split()) for _, _, t in sections)
                 ctx.update("Designing slides, diagrams and charts", 35)
                 built = deck_svc.build(doc_title, sections, opts)
                 ctx.update("Finishing touches", 90)
                 d.title, d.subtitle, d.slides, d.status = built["title"], built["subtitle"], built["slides"], "ready"
-                d.meta = {"engine": built["engine"], "source": source, "sections": len(sections), "words": words,
+                d.meta = {"engine": built["engine"], "source": config["source"], "sections": len(sections), "words": words,
                           "style": opts.style, "generated_at": datetime.now(timezone.utc).isoformat()}
                 s.commit()
-                return {"deck_id": d.id, "slides": len(built["slides"]), "engine": built["engine"]}
-            except Exception as exc:  # noqa: BLE001
+                out = {"deck_id": d.id, "slides": len(built["slides"]), "engine": built["engine"]}
+            except Exception as exc:
                 s.rollback()
-                d = s.get(Deck, deck.id)
+                d = s.get(Deck, config["deck_id"])
                 if d:
-                    d.status, d.meta = "failed", {"error": str(exc)[:300]}
+                    d.status, d.meta = "cancelled" if isinstance(exc, jobs.JobCancelled) else "failed", {"error": str(exc)[:300]}
                     s.commit()
                 raise
+        storage.delete(config.get("upload"))  # kept only until the presentation exists (a failed one can be retried)
+        return out
 
-    jobs.submit(job.id, run)
-    return {"deck": deck_out(deck, full=False), "job_id": job.id}
+    return run
+
+
+jobs.register("deck", _deck_runner)
 
 
 @router.get("")
@@ -92,17 +124,9 @@ def _create_deck(body: DeckCreate, user, db) -> dict:
     deck = Deck(owner_id=user.id, document_id=doc.id, title=doc.title, theme=body.theme, status="processing", slides=[], meta={})
     db.add(deck)
     db.commit()
-    wanted = body.chapter_indexes
-    doc_id = doc.id
-
-    def load():
-        with SessionLocal() as s:
-            d = s.get(Document, doc_id)
-            return d.title, [(c.position, c.title, c.prose) for c in d.chapters if wanted is None or c.position in wanted]
-
     opts = deck_svc.DeckOptions(slides=body.slides, style=body.style, theme=body.theme, images=body.images,
                                 visuals=body.visuals, notes=body.notes, focus=body.focus)
-    return _launch(db, user, deck, doc.title, load, opts, "library")
+    return _launch(db, user, deck, doc.title, opts, "library", document_id=doc.id, chapters=body.chapter_indexes)
 
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
@@ -115,25 +139,21 @@ async def create_from_upload(
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else "txt"
     if ext not in extraction.SUPPORTED_FORMATS:
         raise HTTPException(status_code=415, detail=f"Unsupported file type .{ext}. Try: {', '.join(sorted(extraction.SUPPORTED_FORMATS))}")
-    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
-    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(status_code=413, detail=f"Files up to {MAX_UPLOAD_MB} MB can be turned into a presentation directly. Add larger ones to your library, then pick them there.")
-    if not data:
+    folder = f"decks/{uuid.uuid4().hex}"
+    try:
+        upload, size = await storage.save_stream(user.id, folder, name, file, MAX_UPLOAD_MB * 1024 * 1024)
+    except storage.TooLarge as exc:
+        raise HTTPException(status_code=413, detail=f"Files up to {MAX_UPLOAD_MB} MB can be turned into a presentation directly. Add larger ones to your library, then pick them there.") from exc
+    if not size:
+        storage.delete(upload)
         raise HTTPException(status_code=400, detail="The file is empty")
     title = re.sub(r"[_\-]+", " ", name.rsplit(".", 1)[0]).strip().title() or "Untitled presentation"
     deck = Deck(owner_id=user.id, document_id=None, title=title, theme=theme, status="processing", slides=[], meta={})
     db.add(deck)
     db.commit()
 
-    def load():
-        try:
-            doc = extraction.extract(name, data)
-        except extraction.ExtractionError as exc:
-            raise ValueError(str(exc)) from exc
-        return title, [(i, c.title, blocks.prose(c.content)) for i, c in enumerate(doc.chapters)]
-
     opts = deck_svc.DeckOptions(slides=slides, style=style, theme=theme, images=_flag(images), visuals=_flag(visuals), notes=_flag(notes), focus=focus)
-    return _launch(db, user, deck, title, load, opts, f"upload:{ext}")
+    return _launch(db, user, deck, title, opts, f"upload:{ext}", upload=upload, filename=name)
 
 
 @router.get("/art/image")
@@ -169,7 +189,10 @@ def update_deck(deck_id: str, body: DeckUpdate, user: CurrentUser, db: DB):
 
 @router.delete("/{deck_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_deck(deck_id: str, user: CurrentUser, db: DB):
-    db.delete(get_owned(db, Deck, user, deck_id, "Presentation"))
+    deck = get_owned(db, Deck, user, deck_id, "Presentation")
+    for job in db.scalars(select(Job).where(Job.kind == "deck", Job.ref_id == deck.id)):
+        storage.delete((job.config or {}).get("upload"))
+    db.delete(deck)
     db.commit()
 
 

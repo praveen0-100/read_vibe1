@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, or_, select
 
 from ..config import get_settings
@@ -214,9 +215,10 @@ def render_original(document_id: str, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, document_id)
     if not doc.file_path or not render.can_render(doc.file_format):
         raise HTTPException(status_code=404, detail="There is no original view for this kind of document")
-    path = storage.resolve(doc.file_path)
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="File missing from storage")
+    try:
+        path = storage.fetch(doc.file_path)
+    except storage.Missing:
+        raise HTTPException(status_code=404, detail="The original file is no longer on the server. The text is still here to read.") from None
     return render.render(path, doc.file_format)
 
 
@@ -232,17 +234,21 @@ def download_file(document_id: str, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, document_id)
     if not doc.file_path:
         raise HTTPException(status_code=404, detail="No original file for this document")
-    path = storage.resolve(doc.file_path)
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="File missing from storage")
+    try:
+        path = storage.fetch(doc.file_path)
+    except storage.Missing:
+        raise HTTPException(status_code=404, detail="The original file is no longer on the server. The text is still here to read.") from None
     return FileResponse(path, filename=f"{storage.safe_name(doc.title)}.{doc.file_format.lower()}")
 
 
 @router.get("/{document_id}/cover")
 def get_cover(document_id: str, user: CurrentUser, db: DB):
     doc = get_owned_document(db, user, document_id)
-    path = storage.resolve(doc.cover_path) if doc.cover_path else None
-    if not path or not path.exists():
+    try:
+        path = storage.fetch(doc.cover_path) if doc.cover_path else None
+    except storage.Missing:
+        path = None
+    if not path:
         raise HTTPException(status_code=404, detail="This document has no cover image")
     media = covers.MEDIA_TYPES.get(path.suffix.lstrip(".").lower(), "application/octet-stream")
     return FileResponse(path, media_type=media, headers={"Cache-Control": "private, max-age=3600"})
@@ -254,7 +260,7 @@ async def set_cover(document_id: str, user: CurrentUser, db: DB, file: UploadFil
     doc = get_owned_document(db, user, document_id)
     data = await file.read(covers.MAX_COVER_BYTES + 1)
     try:
-        new_path = covers.save_cover(user.id, doc.id, data)
+        new_path = await run_in_threadpool(covers.save_cover, user.id, doc.id, data)
     except ValueError as exc:
         raise HTTPException(status_code=415 if "must be a" in str(exc) else 413, detail=str(exc)) from exc
     if doc.cover_path and doc.cover_path != new_path:

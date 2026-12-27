@@ -4,7 +4,8 @@ import Illustration from '../components/art/Illustration';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, AudioLines, BookOpen, Brain, Eye, EyeOff, Loader2, Moon, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { isWaking, onWaking } from '../api/client';
+import { api, isWaking, onWaking } from '../api/client';
+import { useQuery } from '../hooks/useAsync';
 import { Field } from '../components/ui';
 import GoogleSignIn from '../components/auth/GoogleSignIn';
 
@@ -27,7 +28,7 @@ export function passwordStrength(pw) {
   return { score, label: pw.length < 10 ? `${10 - pw.length} more character${10 - pw.length === 1 ? '' : 's'} needed` : ['Weak', 'Fair', 'Good', 'Strong', 'Excellent'][score] };
 }
 
-function StrengthMeter({ password }) {
+export function StrengthMeter({ password }) {
   const { score, label } = passwordStrength(password);
   return (
     <div className="pw-meter" data-score={score} role="status" aria-live="polite">
@@ -48,6 +49,8 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [mfa, setMfa] = useState(null); // { token } while the second factor is pending
   const [code, setCode] = useState('');
+  const [sent, setSent] = useState(''); // the address a reset link was asked for
+  const server = useQuery(() => api.auth.config(), []);
   const dest = location.state?.from?.pathname || '/';
   const [waking, setWaking] = useState(isWaking);
   useEffect(() => onWaking(setWaking), []);
@@ -69,6 +72,21 @@ export default function LoginPage() {
       setBusy(null);
     }
   };
+
+  const askReset = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy('reset');
+    try {
+      await api.auth.forgotPassword(form.email.trim());
+      setSent(form.email.trim());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const go = (next) => { setMode(next); setError(''); setSent(''); };
 
   const submitCode = async (e) => {
     e.preventDefault();
@@ -144,7 +162,26 @@ export default function LoginPage() {
             <button type="button" className="text-button" onClick={() => { setMfa(null); setError(''); }}>Use a different account</button>
           </form>
         )}
-        <form className="auth-card" onSubmit={submit} noValidate style={mfa ? { display: "none" } : undefined}>
+        {mode === 'forgot' && (
+          <form className="auth-card" onSubmit={askReset} noValidate>
+            <div className="eyebrow">FORGOT PASSWORD</div>
+            <h2>{sent ? 'Check your email' : 'Reset your password'}</h2>
+            {server.data?.email_enabled === false ? (
+              <p className="muted">This server can’t send emails yet, so it can’t email you a reset link.{server.data.google_enabled ? ' If your ReadVibe address is a Google account, go back and use the Google button: it opens the same account.' : ''}</p>
+            ) : sent ? (
+              <p className="muted">If <strong>{sent}</strong> has an account, a link is on its way. It works once, for 30 minutes. Nothing there? Look in your spam folder.</p>
+            ) : (
+              <>
+                <p className="muted">Enter your email and we’ll send you a link to choose a new password.</p>
+                <Field label="Email"><input className="input" type="email" autoComplete="email" autoFocus required value={form.email} onChange={set('email')} placeholder="you@example.com" /></Field>
+                {error && <div className="form-error" role="alert">{error}</div>}
+                <button className="primary-button full-width" disabled={!!busy || !form.email.trim()}>{busy === 'reset' && <Loader2 size={15} className="spin" />} Send the link</button>
+              </>
+            )}
+            <button type="button" className="text-button" onClick={() => go('login')}>Back to sign in</button>
+          </form>
+        )}
+        <form className="auth-card" onSubmit={submit} noValidate style={mfa || mode === 'forgot' ? { display: 'none' } : undefined}>
           <div className="eyebrow">{mode === 'login' ? 'WELCOME BACK' : 'CREATE YOUR SPACE'}</div>
           <h2>{mode === 'login' ? 'Sign in to ReadVibe' : 'Start reading with ReadVibe'}</h2>
 
@@ -161,6 +198,7 @@ export default function LoginPage() {
               </button>
             </div>
           </Field>
+          {mode === 'login' && <button type="button" className="text-button auth-forgot" onClick={() => go('forgot')}>Forgot password?</button>}
           {mode === 'register' && form.password && <StrengthMeter password={form.password} />}
 
           {waking && (
@@ -184,7 +222,7 @@ export default function LoginPage() {
 
           <p className="auth-switch">
             {mode === 'login' ? 'New to ReadVibe?' : 'Already have an account?'}{' '}
-            <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>
+            <button type="button" onClick={() => go(mode === 'login' ? 'register' : 'login')}>
               {mode === 'login' ? 'Create an account' : 'Sign in'}
             </button>
           </p>
