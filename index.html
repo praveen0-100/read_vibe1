@@ -1,14 +1,13 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-skin="premium">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#11100e" />
+    <meta name="theme-color" content="#000000" />
     <meta name="description" content="ReadVibe — an AI-powered reading ecosystem: immersive reading modes, document chat, audiobooks and research drafting." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%23e8895f'/><path d='M9 10h6a3 3 0 0 1 3 3v10a2.5 2.5 0 0 0-2.5-2.5H9zM23 10h-3a2 2 0 0 0-2 2' fill='none' stroke='%23261610' stroke-width='2' stroke-linejoin='round'/></svg>" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <meta name="theme-color" content="#14110f" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="ReadVibe" />
@@ -31,13 +30,14 @@
     </script>
     <title>ReadVibe — Read beyond the page</title>
     <script>
-      // Apply the saved theme before first paint to avoid a flash.
+      // Apply the saved theme and design style before first paint to avoid a flash. With nothing saved, <html> keeps its own
+      // attributes: the opening style. A 'default' saved without skinV was never chosen (see upgradePrefs in lib/prefs.js).
       try {
         var p = JSON.parse(localStorage.getItem('rv.prefs') || '{}');
         var t = p.theme || 'dark';
         if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.dataset.theme = t;
-        if (p.skin) document.documentElement.dataset.skin = p.skin;
+        if (p.skin && (p.skin !== 'default' || p.skinV >= 1)) document.documentElement.dataset.skin = p.skin;
       } catch (e) {}
     </script>
   </head>

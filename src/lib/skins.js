@@ -1,6 +1,6 @@
 // Design styles: whole-interface looks taken from the reference UI kits in src/images/references.
 // A style re-colours and re-shapes the app (surfaces, accent, radius, type, buttons, navigation); it works in both light and
-// dark mode. "default" keeps the original mood-based look. The CSS lives in styles/skins.css, keyed on html[data-skin].
+// dark mode. The id "default" is the original mood-based ReadVibe look, not the opening style (that is DEFAULT_SKIN). The CSS lives in styles/skins.css, keyed on html[data-skin].
 // `light` / `dark` are [background, surface, accent] swatches for the picker.
 
 export const SKIN_GROUPS = [
@@ -38,6 +38,9 @@ export const SKINS = [
   { id: 'easy', group: 'easy', label: 'Easy Mode', blurb: 'Big type, black and white, one orange action', ref: 'Easy mode', light: ['#f2f2f2', '#ffffff', '#ff3b0a'], dark: ['#050505', '#131313', '#ff4a1c'] },
 ];
 
+/** The style a new reader opens with. index.html repeats it so the first paint already has it (checked by skins.test.js). */
+export const DEFAULT_SKIN = 'premium';
+
 export const SKIN_IDS = new Set(SKINS.map((s) => s.id));
-export const resolveSkin = (id) => (SKIN_IDS.has(id) ? id : 'default');
+export const resolveSkin = (id) => (SKIN_IDS.has(id) ? id : DEFAULT_SKIN);
 export const skinById = (id) => SKINS.find((s) => s.id === resolveSkin(id)) || SKINS[0];

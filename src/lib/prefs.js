@@ -1,8 +1,11 @@
 // User preferences: defaults, persistence (localStorage for instant boot, server for sync).
 
+import { DEFAULT_SKIN } from './skins';
+
 export const DEFAULT_PREFS = {
   theme: 'dark', // dark | light | system
-  skin: 'default', // whole-interface design style, see lib/skins.js
+  skin: DEFAULT_SKIN, // whole-interface design style, see lib/skins.js
+  skinV: 1, // bumps when the default design style changes, so a one-time migration can run
   accent: 'coral', // coral | violet | teal | gold (used by the Classic mood)
   mood: 'auto', // auto | classic | calm | focus | cozy | energize | ocean | bloom | night — see lib/mood.js
   reading: {
@@ -86,7 +89,13 @@ const toTextbook = (r) => {
 };
 
 /** Upgrade a *stored* preferences object (localStorage or the server copy) — never a partial patch from the UI. */
-export const upgradePrefs = (p) => {
+export const upgradePrefs = (p) => upgradeReading(upgradeSkin(p));
+
+// Every save writes the whole preferences object, so the old opening style ('default') is stored for people who never chose one.
+// Move those to the new opening style once; a style picked by hand is kept, and so is 'default' when chosen after this (skinV is set by then).
+const upgradeSkin = (p) => (p?.skin === 'default' && !(p.skinV >= 1) ? { ...p, skin: DEFAULT_SKIN, skinV: 1 } : p);
+
+const upgradeReading = (p) => {
   if (!p?.reading || typeof p.reading !== 'object' || p.reading.styleV >= 3) return p;
   return { ...p, reading: toTextbook(p.reading.styleV >= 2 ? p.reading : { ...p.reading, ...ENCYCLOPEDIA }) };
 };
